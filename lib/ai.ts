@@ -1,30 +1,44 @@
-// OpenRouter with automatic fallback: tries each model in order until one answers.
-const DEFAULT_MODELS = [
-  "meta/muse-wonder",
-  "anthropic/claude-sonnet-4.5",
-  "google/gemini-2.5-flash",
-  "openai/gpt-4o-mini",
-  "deepseek/deepseek-chat",
+// OpenRouter, free models only: the live list of every free model is fetched and cached, then each one is tried in order until one answers.
+const FALLBACK_MODELS = [
   "meta-llama/llama-3.3-70b-instruct:free",
-  "openrouter/auto",
+  "google/gemini-2.0-flash-exp:free",
+  "deepseek/deepseek-chat-v3-0324:free",
+  "mistralai/mistral-small-3.2-24b-instruct:free",
 ];
+const MAX_TRIES = 10;
+let cache: { at: number; ids: string[] } | null = null;
 
-export function aiModels(): string[] {
+async function freeModels(key: string): Promise<string[]> {
+  if (cache && Date.now() - cache.at < 6 * 3600 * 1000) return cache.ids;
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/models", { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15000) });
+    const j: any = await res.json();
+    const ids = ((j?.data || []) as any[])
+      .filter((m) => Number(m?.pricing?.prompt) === 0 && Number(m?.pricing?.completion) === 0 && Number(m?.context_length) >= 16000
+        && /text/.test(String(m?.architecture?.modality || "text")) && !/(vision|image|embed|audio|guard|moderation)/i.test(String(m?.id)))
+      .sort((a, b) => Number(b.context_length) - Number(a.context_length))
+      .map((m) => String(m.id));
+    if (ids.length) { cache = { at: Date.now(), ids }; return ids; }
+  } catch { /* use fallback list */ }
+  return FALLBACK_MODELS;
+}
+
+export async function aiModels(key: string): Promise<string[]> {
   const env = (process.env.AI_MODELS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  return env.length ? env : DEFAULT_MODELS;
+  return env.length ? env : (await freeModels(key)).slice(0, MAX_TRIES);
 }
 
 export async function askAI(system: string, user: string): Promise<{ ok: boolean; text: string; model?: string }> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return { ok: false, text: "OPENROUTER_API_KEY is not set" };
   let last = "";
-  for (const model of aiModels()) {
+  for (const model of await aiModels(key)) {
     try {
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": "Ads Dashboard" },
         body: JSON.stringify({ model, max_tokens: 1200, temperature: 0.3, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
-        signal: AbortSignal.timeout(60000),
+        signal: AbortSignal.timeout(45000),
       });
       const j: any = await res.json().catch(() => ({}));
       const text = j?.choices?.[0]?.message?.content;

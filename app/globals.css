@@ -340,3 +340,6 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .skgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
 @media(max-width:1100px){.skgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.skgrid{grid-template-columns:1fr}}
+
+/* no zoom: stop double-tap / pinch zoom on iPhone */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
