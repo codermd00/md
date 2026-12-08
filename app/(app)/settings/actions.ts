@@ -42,3 +42,26 @@ export async function saveSettings(formData: FormData): Promise<{ ok: boolean; m
   revalidatePath("/content");
   return { ok: true, message: "Saved" };
 }
+
+/** Creates a client from a successful connection test; the month's details are completed on the client page. */
+export async function createClientFromTest(i: { adAccountId: string; name: string; pageId: string; igUserId: string; igUsername: string; status?: string; currency?: string }): Promise<{ ok: boolean; message: string; id?: string }> {
+  const sb = await requireUser();
+  const name = i.name.trim();
+  const acc = String(i.adAccountId || "").replace(/^act_/, "").trim();
+  if (!name) return { ok: false, message: "Name is required" };
+  if (!/^\d{6,}$/.test(acc)) return { ok: false, message: "Invalid ad account ID" };
+  const pageId = (i.pageId || "").trim(), igId = (i.igUserId || "").trim();
+  for (const [col, v] of [["ad_account_id", acc], ["page_id", pageId], ["ig_user_id", igId]] as const) {
+    if (!v) continue;
+    const { data: dup } = await sb.from("clients").select("id,name").eq(col, v).limit(1);
+    if (dup?.length) return { ok: false, message: `${col === "ad_account_id" ? "Ad account" : col === "page_id" ? "Page" : "Instagram"} already used by ${dup[0].name}`, id: col === "ad_account_id" ? dup[0].id : undefined };
+  }
+  const { data, error } = await sb.from("clients").insert({
+    name, ad_account_id: acc, page_id: pageId || null, ig_user_id: igId || null,
+    ig_username: (i.igUsername || "").replace(/^@/, "") || null,
+    account_status: i.status || null, currency: i.currency || null, budget: 0, run_posts: true,
+  }).select("id").single();
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/clients");
+  return { ok: true, message: "Client added", id: data.id };
+}

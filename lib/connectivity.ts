@@ -11,6 +11,8 @@ export type ConnectivityResult = {
   pages?: { id: string; name: string }[];
   igs?: { id: string; username?: string; page?: string }[];
   accountStatus?: string;
+  accountName?: string;
+  currency?: string;
 };
 
 const ACCOUNT_STATUS: Record<number, string> = {
@@ -48,6 +50,8 @@ export async function testClientConnectivity(adAccountRaw: string): Promise<Conn
   const accOk = await step(checks, "account", "Ad account", async () => {
     const a = await graph<any>(`act_${adAccountId}`, { fields: "name,account_status,currency,timezone_name" });
     out.accountStatus = ACCOUNT_STATUS[a.account_status] || String(a.account_status);
+    out.accountName = a.name;
+    out.currency = a.currency;
     return `${a.name} · ${out.accountStatus} · ${a.currency} · ${a.timezone_name}`;
   });
   if (!accOk) return out;
