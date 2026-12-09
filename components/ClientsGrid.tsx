@@ -8,6 +8,7 @@ export type ClientCard = {
   id: string; name: string; ig_username: string | null; ad_account_id: string;
   period_start: string | null; period_end: string | null; budget: number;
   business_type: string | null; city: string | null; page_id: string | null; ig_user_id: string | null; run_posts: boolean;
+  branches?: { page_id: string; ig_user_id: string; ig_username: string }[];
   alert_messages: string; alert_engagement: string; alert_reach: string; alert_visit: string; alert_leads: string; alert_thruplay: string;
   account_status: string | null; spend: number; daysLeft: number | null; synced_at: string | null;
 };
@@ -42,7 +43,7 @@ export default function ClientsGrid({ clients }: { clients: ClientCard[] }) {
       id: c.id, name: c.name, ig_username: c.ig_username || "", ad_account_id: c.ad_account_id,
       period_start: c.period_start || "", period_end: c.period_end || "", budget: String(c.budget || ""),
       business_type: c.business_type || "", city: c.city || "",
-      page_id: c.page_id || "", ig_user_id: c.ig_user_id || "", run_posts: c.run_posts,
+      page_id: c.page_id || "", ig_user_id: c.ig_user_id || "", run_posts: c.run_posts, branches: c.branches || [],
       alert_messages: c.alert_messages, alert_engagement: c.alert_engagement, alert_reach: c.alert_reach, alert_visit: c.alert_visit, alert_leads: c.alert_leads, alert_thruplay: c.alert_thruplay,
     });
   }

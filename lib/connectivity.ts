@@ -1,5 +1,6 @@
 import { graph, normAct } from "./meta";
 
+export type Branch = { pageId: string; pageName: string; igId: string; igUsername: string };
 export type Check = { key: string; label: string; ok: boolean; detail: string };
 
 export type ConnectivityResult = {
@@ -12,6 +13,7 @@ export type ConnectivityResult = {
   igs?: { id: string; username?: string; page?: string }[];
   accountStatus?: string;
   accountName?: string;
+  branches?: Branch[];
   currency?: string;
 };
 
@@ -95,6 +97,27 @@ export async function testClientConnectivity(adAccountRaw: string): Promise<Conn
   out.igs = igs;
   out.igUserId = igs[0]?.id;
   out.igUsername = igs[0]?.username;
+
+  // pair each Page with its own Instagram account
+  const branches: Branch[] = [];
+  const used = new Set<string>();
+  for (const pg of pages) {
+    let ig: any = null;
+    const tryRead = async (token?: string) => {
+      for (const f of ["instagram_business_account{id,username}", "connected_instagram_account{id,username}"]) {
+        try { const p = await graph<any>(pg.id, { fields: f }, token); ig = p.instagram_business_account || p.connected_instagram_account; if (ig) return; } catch { /* next */ }
+      }
+    };
+    await tryRead();
+    if (!ig) { try { const t = (await graph<any>(pg.id, { fields: "access_token" })).access_token; if (t) await tryRead(t); } catch { /* no page token */ } }
+    if (ig?.id) used.add(String(ig.id));
+    branches.push({ pageId: pg.id, pageName: pg.name, igId: ig?.id ? String(ig.id) : "", igUsername: ig?.username || igs.find((x) => x.id === ig?.id)?.username || "" });
+  }
+  const left = igs.filter((g) => !used.has(g.id));
+  const bare = branches.filter((b) => !b.igId);
+  if (left.length === 1 && bare.length === 1) { bare[0].igId = left[0].id; bare[0].igUsername = left[0].username || ""; }
+  else for (const g of left) branches.push({ pageId: "", pageName: "", igId: g.id, igUsername: g.username || "" });
+  out.branches = branches;
 
   for (const ig of igs) {
     await step(checks, "media-" + ig.id, `Reading posts · @${ig.username || ig.id}`, async () => {

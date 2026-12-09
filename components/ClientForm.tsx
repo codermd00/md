@@ -10,6 +10,9 @@ export default function ClientForm({ initial, onClose, onDone }: { initial: Clie
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
   const set = (k: keyof ClientInput, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const branches = form.branches || [];
+  const setBranch = (i: number, k: "page_id" | "ig_user_id" | "ig_username", v: string) =>
+    setForm((f) => ({ ...f, branches: (f.branches || []).map((b, j) => (j === i ? { ...b, [k]: v } : b)) }));
   function save() {
     start(async () => {
       const r = await saveClient(form);
@@ -29,6 +32,15 @@ export default function ClientForm({ initial, onClose, onDone }: { initial: Clie
               <label className="f">Budget ($)<input type="number" value={form.budget} onChange={(e) => set("budget", e.target.value)} /></label>
               <label className="f">Page ID<input dir="ltr" value={form.page_id} onChange={(e) => set("page_id", e.target.value)} placeholder="123456789012345" /></label>
               <label className="f">Instagram ID<input dir="ltr" value={form.ig_user_id} onChange={(e) => set("ig_user_id", e.target.value)} placeholder="Instagram business ID" /></label>
+              {branches.map((b, i) => (
+                <div key={i} style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 8, alignItems: "end" }}>
+                  <label className="f">Page ID<input dir="ltr" value={b.page_id} onChange={(e) => setBranch(i, "page_id", e.target.value)} /></label>
+                  <label className="f">Instagram ID<input dir="ltr" value={b.ig_user_id} onChange={(e) => setBranch(i, "ig_user_id", e.target.value)} /></label>
+                  <label className="f">Username<input dir="ltr" value={b.ig_username} onChange={(e) => setBranch(i, "ig_username", e.target.value)} placeholder="without @" /></label>
+                  <button type="button" className="btn" onClick={() => setForm((f) => ({ ...f, branches: (f.branches || []).filter((_, j) => j !== i) }))}>✕</button>
+                </div>
+              ))}
+              <button type="button" className="btn" style={{ gridColumn: "1 / -1" }} onClick={() => setForm((f) => ({ ...f, branches: [...(f.branches || []), { page_id: "", ig_user_id: "", ig_username: "" }] }))}>+ Add page</button>
               <label className="f" style={{ flexDirection: "row", alignItems: "center", gap: 8, gridColumn: "1 / -1" }}>
                 <input type="checkbox" checked={form.run_posts} onChange={(e) => setForm({ ...form, run_posts: e.target.checked })} style={{ width: "auto" }} />
                 Fetch Instagram posts (Content Manager)

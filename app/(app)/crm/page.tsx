@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 export default async function CrmPage({ searchParams }: { searchParams: { client?: string; range?: string } }) {
   const sb = createServerSupabase();
   const today = todayStr();
-  const { data: clients } = await sb.from("clients").select("id,name,period_start,period_end,page_id,ig_user_id,synced_at").order("name");
+  const [{ data: clients }, { data: extraAccts }] = await Promise.all([
+    sb.from("clients").select("id,name,period_start,period_end,page_id,ig_user_id,synced_at").order("name"),
+    sb.from("client_accounts").select("page_id,ig_user_id"),
+  ]);
   const list: any[] = clients || [];
   const client = list.find((c) => c.id === searchParams.client) || list[0] || null;
   const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -25,7 +28,7 @@ export default async function CrmPage({ searchParams }: { searchParams: { client
     lastEvent: lastOk?.[0]?.created_at || null,
     events24h: (recentLogs || []).filter((l: any) => l.kind === "ok").length,
     problems: (() => {
-      const linked = new Set(list.flatMap((c) => [c.page_id, c.ig_user_id]).filter(Boolean));
+      const linked = new Set([...list.flatMap((c) => [c.page_id, c.ig_user_id]), ...(extraAccts || []).flatMap((a: any) => [a.page_id, a.ig_user_id])].filter(Boolean));
       const seen = new Set<string>();
       const out: Health["problems"] = [];
       for (const l of (recentLogs || []).filter((x: any) => x.kind !== "ok")) {

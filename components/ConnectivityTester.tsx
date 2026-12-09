@@ -11,8 +11,7 @@ export default function ConnectivityTester() {
   const [pending, start] = useTransition();
   const router = useRouter();
   const [name, setName] = useState("");
-  const [pageId, setPageId] = useState("");
-  const [igId, setIgId] = useState("");
+  const [picked, setPicked] = useState<Record<number, boolean>>({});
   const [adding, setAdding] = useState(false);
   const [addMsg, setAddMsg] = useState("");
 
@@ -21,7 +20,7 @@ export default function ConnectivityTester() {
     start(async () => {
       try {
         const r = await runConnectivity(acc);
-        setRes(r); setName(r.accountName || ""); setPageId(r.pageId || ""); setIgId(r.igUserId || ""); setAddMsg("");
+        setRes(r); setName(r.accountName || ""); setPicked(Object.fromEntries((r.branches || []).map((_, i) => [i, true]))); setAddMsg("");
       }
       catch (e: any) { setErr(e?.message || "Test failed"); }
     });
@@ -30,8 +29,8 @@ export default function ConnectivityTester() {
   async function addClient() {
     if (!res) return;
     setAdding(true); setAddMsg("");
-    const ig = res.igs?.find((g) => g.id === igId);
-    const r = await createClientFromTest({ adAccountId: res.adAccountId, name, pageId, igUserId: igId, igUsername: ig?.username || "", status: res.accountStatus, currency: res.currency });
+    const branches = (res.branches || []).filter((_, i) => picked[i]).map((b) => ({ pageId: b.pageId, igId: b.igId, igUsername: b.igUsername }));
+    const r = await createClientFromTest({ adAccountId: res.adAccountId, name, branches, status: res.accountStatus, currency: res.currency });
     setAdding(false);
     if (r.ok || r.id) router.push(`/clients/${r.id}`);
     else setAddMsg(r.message);
@@ -71,13 +70,15 @@ export default function ConnectivityTester() {
           {res.accountName && (
             <div style={{ marginTop: 14, display: "grid", gap: 10 }}>
               <label className="f">Client name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
-              {(res.pages?.length || 0) > 1 && (
-                <label className="f">Page<select value={pageId} onChange={(e) => setPageId(e.target.value)}>
-                  {res.pages!.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-              )}
-              {(res.igs?.length || 0) > 1 && (
-                <label className="f">Instagram<select value={igId} onChange={(e) => setIgId(e.target.value)}>
-                  {res.igs!.map((g) => <option key={g.id} value={g.id}>@{g.username || g.id}</option>)}</select></label>
+              {(res.branches?.length || 0) > 1 && (
+                <div style={{ display: "grid", gap: 6 }}>
+                  {res.branches!.map((b, i) => (
+                    <label key={i} className="f" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <input type="checkbox" style={{ width: "auto" }} checked={!!picked[i]} onChange={(e) => setPicked((m) => ({ ...m, [i]: e.target.checked }))} />
+                      <span>{b.pageName || "—"}{b.igUsername ? ` · @${b.igUsername}` : ""}</span>
+                    </label>
+                  ))}
+                </div>
               )}
               <button className="btn pri" onClick={addClient} disabled={adding || !name.trim()}>{adding ? "Adding..." : "Add as new client"}</button>
               {addMsg && <div className="msg err">{addMsg}</div>}

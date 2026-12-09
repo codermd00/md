@@ -82,7 +82,9 @@ type Db = any;
 
 async function findClient(db: Db, objectId: string) {
   const { data } = await db.from("clients").select("id").or(`page_id.eq.${objectId},ig_user_id.eq.${objectId}`).limit(1);
-  return data?.[0]?.id as string | undefined;
+  if (data?.[0]?.id) return data[0].id as string;
+  const { data: x } = await db.from("client_accounts").select("client_id").or(`page_id.eq.${objectId},ig_user_id.eq.${objectId}`).limit(1);
+  return x?.[0]?.client_id as string | undefined;
 }
 
 export async function handleMessage(

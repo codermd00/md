@@ -20,6 +20,7 @@ export default async function ClientPage({ params }: { params: { id: string } })
   if (!c) notFound();
 
   const { data: camps } = await sb.from("campaigns").select("id,name,type,effective_status").eq("client_id", c.id);
+  const { data: accts } = await sb.from("client_accounts").select("page_id,ig_user_id,ig_username").eq("client_id", c.id).order("created_at");
   const ids = (camps || []).map((k: any) => k.id);
   const [{ data: ranges }, { data: goals }] = await Promise.all([
     ids.length ? sb.from("insights_range").select("entity_id,date_from,spend,synced_at").eq("level", "campaign").in("entity_id", ids).order("synced_at", { ascending: false }) : Promise.resolve({ data: [] as any[] }),
@@ -51,12 +52,13 @@ export default async function ClientPage({ params }: { params: { id: string } })
     id: c.id, name: c.name, ig_username: c.ig_username || "", ad_account_id: c.ad_account_id || "",
     period_start: c.period_start || "", period_end: c.period_end || "", budget: String(c.budget || ""),
     business_type: c.business_type || "", city: c.city || "", page_id: c.page_id || "", ig_user_id: c.ig_user_id || "", run_posts: c.run_posts !== false,
+    branches: (accts || []).map((a: any) => ({ page_id: a.page_id || "", ig_user_id: a.ig_user_id || "", ig_username: a.ig_username || "" })),
     alert_messages: lim("messages"), alert_engagement: lim("engagement"), alert_reach: lim("reach"), alert_visit: lim("visit"), alert_leads: lim("leads"), alert_thruplay: lim("thruplay"),
   };
 
   const info: [string, string][] = [
     ["Ad account", c.ad_account_id ? `act_${c.ad_account_id}` : "—"],
-    ["Instagram", c.ig_username ? `@${c.ig_username}` : "—"],
+    ["Instagram", [c.ig_username, ...(accts || []).map((a: any) => a.ig_username)].filter(Boolean).map((u: any) => `@${u}`).join(" · ") || "—"],
     ["Business", c.business_type || "—"],
     ["City", c.city || "—"],
     ["Currency", c.currency || "—"],

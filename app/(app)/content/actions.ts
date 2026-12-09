@@ -4,6 +4,7 @@ import { createServerSupabase, createAdminSupabase } from "@/lib/supabase/server
 import { graph, graphAll, graphPost } from "@/lib/meta";
 import { notifyEnabled, sendTelegram } from "@/lib/telegram";
 import { syncPosts, storeThumb, BASE_FIELDS } from "@/lib/sync-posts";
+import { loadBranches } from "@/lib/branches";
 
 async function requireUser() {
   const sb = createServerSupabase();
@@ -119,6 +120,11 @@ async function loadRun(db: any, id: string) {
   if (!p) return { err: "Post not found" } as const;
   const { data: c } = await db.from("clients").select("id,name,ad_account_id,page_id,ig_user_id").eq("id", p.client_id).maybeSingle();
   if (!c) return { err: "Client not found" } as const;
+  // one client can have several pages / Instagram accounts: use the ones this post belongs to
+  const branches = await loadBranches(db, c.id);
+  const br = (p.ig_user_id && branches.find((b) => b.ig_user_id === p.ig_user_id))
+    || (p.platform === "facebook" ? branches.find((b) => b.page_id && String(p.ig_media_id).startsWith(b.page_id + "_")) : null);
+  if (br) { c.page_id = br.page_id || c.page_id; c.ig_user_id = br.ig_user_id || c.ig_user_id; }
   return { p, c } as const;
 }
 
@@ -339,6 +345,7 @@ export async function addFacebookPost(clientId: string, input: string): Promise<
   const { data: c } = await db.from("clients").select("id,page_id").eq("id", clientId).maybeSingle();
   if (!c) return { ok: false, message: "Client not found" };
   if (!c.page_id) return { ok: false, message: "Client has no Page ID (edit in Clients)" };
+  const pages = [...new Set((await loadBranches(db, clientId)).map((b) => b.page_id).filter(Boolean) as string[])];
   const t = input.trim();
   if (!t) return { ok: false, message: "Enter a post ID" };
   if (/pfbid/i.test(t)) return { ok: false, message: "pfbid links are not supported. Use the numeric post ID" };
@@ -349,6 +356,13 @@ export async function addFacebookPost(clientId: string, input: string): Promise<
     const one = t.match(/(?:posts\/|videos\/|story_fbid=|fbid=|reel\/)(\d{8,})/) || t.match(/^(\d{8,})$/);
     if (!one) return { ok: false, message: "Could not read a post ID from this" };
     storyId = `${c.page_id}_${one[1]}`;
+    // several pages: the one that can read this post owns it
+    if (pages.length > 1) {
+      for (const pg of pages) {
+        const probe = await readFbPost(`${pg}_${one[1]}`, pg, "id");
+        if (probe) { storyId = `${pg}_${one[1]}`; break; }
+      }
+    }
   }
   const post0 = storyId.split("_")[1];
   const { data: dup } = await db.from("posts").select("id").eq("client_id", clientId).eq("ig_media_id", storyId).is("copy_of", null).limit(1);
@@ -358,7 +372,7 @@ export async function addFacebookPost(clientId: string, input: string): Promise<
   let info: any = null;
   const owner2 = t.match(/[?&]id=(\d{5,})/)?.[1];
   for (const sid of [...new Set([storyId, owner2 ? `${owner2}_${post0}` : ""].filter(Boolean))]) {
-    info = await readFbPost(sid, c.page_id, FB_FIELDS);
+    info = await readFbPost(sid, pages.includes(sid.split("_")[0]) ? sid.split("_")[0] : c.page_id, FB_FIELDS);
     if (info) break;
   }
   if (info) storyId = String(info.promotable_id || info.id || storyId);
@@ -433,24 +447,30 @@ async function addInstagramPost(clientId: string, input: string): Promise<{ ok: 
   const { data: c } = await db.from("clients").select("id,ig_user_id").eq("id", clientId).maybeSingle();
   if (!c) return { ok: false, message: "Client not found" };
   if (!c.ig_user_id) return { ok: false, message: "Client has no Instagram ID (edit in Clients)" };
+  const igIds = [...new Set((await loadBranches(db, clientId)).map((b) => b.ig_user_id).filter(Boolean) as string[])];
   const code = input.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/i)?.[1] || input.trim().match(/^[A-Za-z0-9_-]{6,15}$/)?.[0];
   if (!code) return { ok: false, message: "Could not read a post code from this" };
 
   let m: any = null;
-  let after: string | undefined;
-  let withBoost = true;
-  for (let page = 0; page < 10 && !m; page++) {
-    let r: any;
-    try { r = await graph(`${c.ig_user_id}/media`, { fields: BASE_FIELDS + (withBoost ? ",boost_eligibility_info" : ""), limit: 50, after }); }
-    catch (e: any) {
-      if (withBoost) { withBoost = false; page--; continue; }
-      return { ok: false, message: e?.message || "Meta request failed" };
+  let igUsed = "";
+  let lastErr = "";
+  for (const igId of igIds) {
+    let after: string | undefined;
+    let withBoost = true;
+    for (let page = 0; page < 10 && !m; page++) {
+      let r: any;
+      try { r = await graph(`${igId}/media`, { fields: BASE_FIELDS + (withBoost ? ",boost_eligibility_info" : ""), limit: 50, after }); }
+      catch (e: any) {
+        if (withBoost) { withBoost = false; page--; continue; }
+        lastErr = e?.message || "Meta request failed"; break;
+      }
+      m = (r.data || []).find((x: any) => x.shortcode === code) || null;
+      after = r.paging?.cursors?.after;
+      if (!r.paging?.next || !after) break;
     }
-    m = (r.data || []).find((x: any) => x.shortcode === code) || null;
-    after = r.paging?.cursors?.after;
-    if (!r.paging?.next || !after) break;
+    if (m) { igUsed = igId; break; }
   }
-  if (!m) return { ok: false, message: `Post ${code} not found in the latest 500 posts of this account` };
+  if (!m) return { ok: false, message: lastErr || `Post ${code} not found in the latest 500 posts of this client's accounts` };
 
   const { data: ex } = await db.from("posts").select("id,status").eq("client_id", clientId).eq("ig_media_id", m.id).is("copy_of", null).limit(1);
   if (ex?.length) return { ok: false, message: `Already added (${ex[0].status})` };
@@ -463,7 +483,7 @@ async function addInstagramPost(clientId: string, input: string): Promise<{ ok: 
   const def = (k: string, d: number) => Number((setRows || []).find((x: any) => x.key === k)?.value) || d;
   const { error } = await db.from("posts").insert({
     client_id: clientId, ig_media_id: m.id, shortcode: m.shortcode, permalink: m.permalink, media_type: m.media_type,
-    caption: m.caption || null, username: m.username, thumb_path: thumb, posted_at: m.timestamp || null, eligible,
+    caption: m.caption || null, username: m.username, ig_user_id: igUsed, thumb_path: thumb, posted_at: m.timestamp || null, eligible,
     ineligible_reason: el?.ineligible_reason || el?.ineligible_reasons?.[0] || null,
     status: "ready", budget: def("default_budget", 200), days: def("default_days", 2),
   });

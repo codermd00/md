@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { graph } from "./meta";
 import { notifyEnabled, sendTelegram } from "./telegram";
+import { loadBranches } from "./branches";
 
 export const BASE_FIELDS = "id,username,media_type,caption,shortcode,permalink,timestamp,media_url,thumbnail_url,children{media_url}";
 const LAST_N = 1;
@@ -22,15 +23,24 @@ export async function syncPosts(db: SupabaseClient, c: { id: string; name: strin
   // الحملات المنسوخة المنتهية → Done
   await db.from("posts").update({ status: "done" }).eq("client_id", c.id).eq("status", "running").lt("run_end_time", new Date().toISOString());
   if (c.run_posts === false && !opts?.force) return "";
-  if (!c.ig_user_id) return "posts: no Instagram ID";
+  const igs = [...new Set((await loadBranches(db, c.id)).map((b) => b.ig_user_id).filter(Boolean) as string[])];
+  if (!igs.length) return "posts: no Instagram ID";
+  const notes: string[] = [];
+  for (const ig of igs) {
+    const n = await syncOne(db, c, ig, limit, opts);
+    if (n) notes.push(n);
+  }
+  return notes.join(" | ");
+}
 
+async function syncOne(db: SupabaseClient, c: { id: string; name: string }, igId: string, limit: number, opts?: { limit?: number; force?: boolean }): Promise<string> {
   let items: any[];
   try {
-    const r = await graph<{ data: any[] }>(`${c.ig_user_id}/media`, { fields: BASE_FIELDS + ",boost_eligibility_info", limit });
+    const r = await graph<{ data: any[] }>(`${igId}/media`, { fields: BASE_FIELDS + ",boost_eligibility_info", limit });
     items = r.data || [];
   } catch {
     try {
-      const r = await graph<{ data: any[] }>(`${c.ig_user_id}/media`, { fields: BASE_FIELDS, limit });
+      const r = await graph<{ data: any[] }>(`${igId}/media`, { fields: BASE_FIELDS, limit });
       items = r.data || [];
     } catch (e: any) { return "posts: " + (e?.message || "failed").slice(0, 120); }
   }
@@ -51,11 +61,11 @@ export async function syncPosts(db: SupabaseClient, c: { id: string; name: strin
     const thumb = !k?.thumb_path && src ? await storeThumb(db, c.id, m.id, src) : k?.thumb_path || null;
 
     if (k) {
-      await db.from("posts").update({ eligible, ineligible_reason: reason, permalink: m.permalink, username: m.username, ...(thumb ? { thumb_path: thumb } : {}) }).eq("id", k.id);
+      await db.from("posts").update({ eligible, ineligible_reason: reason, permalink: m.permalink, username: m.username, ig_user_id: igId, ...(thumb ? { thumb_path: thumb } : {}) }).eq("id", k.id);
     } else {
       await db.from("posts").insert({
         client_id: c.id, ig_media_id: m.id, shortcode: m.shortcode, permalink: m.permalink, media_type: m.media_type,
-        caption: m.caption || null, username: m.username, thumb_path: thumb, posted_at: m.timestamp || null, eligible, ineligible_reason: reason,
+        caption: m.caption || null, username: m.username, ig_user_id: igId, thumb_path: thumb, posted_at: m.timestamp || null, eligible, ineligible_reason: reason,
         status: "ready", budget: def("default_budget", 200), days: def("default_days", 2),
       });
       fresh.push(m.shortcode || m.id);

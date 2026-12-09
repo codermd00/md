@@ -15,6 +15,7 @@ export type ClientInput = {
   id?: string; name: string; ig_username: string; ad_account_id: string;
   period_start: string; period_end: string; budget: string; business_type: string; city: string;
   page_id: string; ig_user_id: string; run_posts: boolean;
+  branches?: { page_id: string; ig_user_id: string; ig_username: string }[];
   alert_messages: string; alert_engagement: string; alert_reach: string; alert_visit: string; alert_leads: string; alert_thruplay: string;
 };
 
@@ -79,6 +80,12 @@ export async function saveClient(input: ClientInput): Promise<{ ok: boolean; mes
     const { data, error } = await sb.from("clients").insert(row).select("id").single();
     if (error) return { ok: false, message: error.code === "23505" ? "This ad account belongs to another client" : error.message };
     id = data.id;
+  }
+  if (input.branches) {
+    const extra = input.branches.map((b) => ({ page_id: (b.page_id || "").trim(), ig_user_id: (b.ig_user_id || "").trim(), ig_username: (b.ig_username || "").trim().replace(/^@/, "") }))
+      .filter((b) => (b.page_id || b.ig_user_id) && /^\d{5,}$/.test(b.page_id || "0".repeat(5)) && /^\d{5,}$/.test(b.ig_user_id || "0".repeat(5)));
+    await sb.from("client_accounts").delete().eq("client_id", id!);
+    if (extra.length) await sb.from("client_accounts").insert(extra.map((b) => ({ client_id: id, page_id: b.page_id || null, ig_user_id: b.ig_user_id || null, ig_username: b.ig_username || null })));
   }
   if (row.period_start && row.period_start !== oldStart) await carryOverGoals(sb, id!, row.period_start);
   const r = await syncClient(id!);
