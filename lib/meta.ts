@@ -72,6 +72,24 @@ export async function graphAll<T = any>(
   return out;
 }
 
+/**
+ * Insights rows plus Meta's `results` field. `results` (e.g. Facebook Page visits) does not combine reliably with the other
+ * fields, so it is requested on its own for the same level / range and merged into the rows by id (and day).
+ */
+export async function graphAllR<T = any>(path: string, params: Record<string, string | number | undefined> = {}, maxPages = 20): Promise<T[]> {
+  const fields = String(params.fields || "").split(",").filter((f) => f && f !== "results").join(",");
+  const main = graphAll<any>(path, { ...params, fields }, maxPages);
+  const idKey = params.level === "campaign" ? "campaign_id" : params.level === "adset" ? "adset_id" : params.level === "ad" ? "ad_id" : "";
+  if (!idKey) return (await main) as T[];
+  const resRows = graphAll<any>(path, { ...params, fields: `${idKey},results` }, maxPages).catch(() => [] as any[]);
+  const [rows, res] = await Promise.all([main, resRows]);
+  const key = (r: any) => `${r[idKey]}|${r.date_start || ""}`;
+  const map = new Map<string, any>();
+  for (const r of res) if (r.results) map.set(key(r), r.results);
+  for (const r of rows) { const v = map.get(key(r)); if (v) r.results = v; }
+  return rows as T[];
+}
+
 /** يجلب كائنات بمعرّفاتها دفعات من 50 بالتوازي: GET /?ids=a,b,c — يعيد خريطة id → كائن */
 export async function graphIds<T = any>(ids: string[], fields: string): Promise<Map<string, T>> {
   const out = new Map<string, T>();

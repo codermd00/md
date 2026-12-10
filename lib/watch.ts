@@ -1,17 +1,17 @@
 // Watch: live numbers for the items the user chose to monitor (server only)
-import { graph, graphAll } from "./meta";
+import { graph, graphAll, graphAllR } from "./meta";
 import { cprValue, resultFor, TYPE_LABEL, type CampaignType } from "./results";
 import { addDays, diffDays } from "./dates";
 
 export type WatchLevel = "campaign" | "adset" | "ad";
 export type WatchFlag = "stop" | "worse" | "over" | "better" | "same" | "new";
 
-const FIELDS = "spend,impressions,reach,actions,results,instagram_profile_visits,video_thruplay_watched_actions";
+const FIELDS = "spend,impressions,reach,actions,instagram_profile_visits,video_thruplay_watched_actions";
 
 /** Live totals from Meta for one entity over a day range (inclusive). */
 export async function liveTotals(act: string, level: WatchLevel, metaId: string, since: string, until: string, type: CampaignType) {
   if (since > until) return { spend: 0, results: 0 };
-  const rows = await graphAll<any>(`act_${act}/insights`, {
+  const rows = await graphAllR<any>(`act_${act}/insights`, {
     level, fields: FIELDS,
     time_range: JSON.stringify({ since, until }),
     filtering: JSON.stringify([{ field: `${level}.id`, operator: "IN", value: [metaId] }]),

@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { graphAll } from "@/lib/meta";
+import { graphAll, graphAllR } from "@/lib/meta";
 import { SPEC, DIMENSIONS } from "@/lib/sync-breakdown";
 import { leadsOf, likesOf, resultFor, type CampaignType } from "@/lib/results";
 
@@ -31,7 +31,7 @@ export type RangeStat = { id: string; spend: number; results: number; impression
 export type RangeRow = { entityId: string; dimension: string; key: string; spend: number; impressions: number; clicks: number; reach: number; results: number; leads: number; follows: number };
 export type RangeResult = { ok: boolean; message: string; stats: RangeStat[]; rows: RangeRow[] };
 
-const RANGE_FIELDS = "spend,impressions,clicks,reach,actions,results,instagram_profile_visits,video_thruplay_watched_actions";
+const RANGE_FIELDS = "spend,impressions,clicks,reach,actions,instagram_profile_visits,video_thruplay_watched_actions";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Temporary, live numbers from Meta for one campaign / ad set over a custom day range. Nothing is saved. */
@@ -73,7 +73,7 @@ export async function rangeBreakdown(entityId: string, from: string, to: string)
   try {
     const levels: ("campaign" | "adset")[] = level === "campaign" ? ["campaign", "adset"] : ["adset"];
     await Promise.all(levels.map(async (lv) => {
-      const rows = await graphAll<any>(`${act}/insights`, { ...base, level: lv, fields: (lv === "adset" ? "adset_id," : "campaign_id,") + RANGE_FIELDS }, 20);
+      const rows = await graphAllR<any>(`${act}/insights`, { ...base, level: lv, fields: (lv === "adset" ? "adset_id," : "campaign_id,") + RANGE_FIELDS }, 20);
       for (const r of rows) {
         const id = lv === "campaign" ? entityId : lv === "adset" && level === "adset" ? entityId : setUuid.get(r.adset_id);
         if (!id) continue;

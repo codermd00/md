@@ -30,14 +30,20 @@ export function resultFor(type: CampaignType, row: Row): number {
     case "reach":
       return Number(row.reach) || 0;
     case "visit": {
+      // Facebook Page visits: Meta reports this result only in the `results` field (indicator page_visit_view), not in actions.
+      // It comes first: a campaign can also carry a few Instagram profile visits that must not replace it.
+      const pv = row.results?.find((x) => /page_visit/i.test(String(x.indicator)));
+      if (pv) {
+        const n = Number(pv.values?.[0]?.value) || 0;
+        if (n) return n;
+      }
       // حقل مستقل في Insights (ليس ضمن actions)
       const direct = Number(row.instagram_profile_visits);
       if (direct) return direct;
       const exact = pick(row, ["instagram_profile_visits", "instagram_profile_visit", "profile_visit", "profile_visits"]);
       if (exact) return exact;
-      // Facebook Page visits: Meta reports this result only in the `results` field (indicator page_visit_view), not in actions
-      const pv = row.results?.find((x) => /page_visit|profile_visit/i.test(String(x.indicator)));
-      if (pv) return Number(pv.values?.[0]?.value) || 0;
+      const rv = row.results?.find((x) => /profile_visit/i.test(String(x.indicator)));
+      if (rv) return Number(rv.values?.[0]?.value) || 0;
       // احتياط: أي action_type يحتوي profile_visit
       const fuzzy = row.actions?.find((x) => /profile[_ ]?visit/i.test(x.action_type));
       return fuzzy ? Number(fuzzy.value) || 0 : 0;

@@ -1,5 +1,5 @@
 import { createAdminSupabase } from "./supabase/server";
-import { graph, graphAll, graphIds } from "./meta";
+import { graph, graphAll, graphAllR, graphIds } from "./meta";
 import { addDays, minDate, todayStr } from "./dates";
 import { followsOf, likesOf, leadsOf, resultFor, typeFromGoal, type CampaignType } from "./results";
 import { previousPeriod } from "./progress";
@@ -14,7 +14,7 @@ const ACCOUNT_STATUS: Record<number, string> = {
 
 type Client = { id: string; name: string; ad_account_id: string; period_start: string | null; period_end: string | null; ig_user_id: string | null; run_posts: boolean };
 
-const INSIGHT_FIELDS = "campaign_id,spend,impressions,clicks,reach,frequency,actions,results,instagram_profile_visits,video_thruplay_watched_actions";
+const INSIGHT_FIELDS = "campaign_id,spend,impressions,clicks,reach,frequency,actions,instagram_profile_visits,video_thruplay_watched_actions";
 const FINAL_AFTER_DAYS = 7; // بعد انتهاء الفترة بأسبوع تُعتبر أرقامها نهائية (نافذة إسناد 7 أيام) ولا تُجلب ثانيةً
 
 /**
@@ -57,8 +57,8 @@ export async function syncClient(clientId: string): Promise<{ ok: boolean; detai
     const [acc, accRows, campInsAll, adsetInsAll] = await Promise.all([
       graph<any>(act, { fields: "name,account_status,currency" }),
       graphAll<any>(`${act}/insights`, { fields: "spend,impressions,clicks,reach,frequency", time_range: range }),
-      graphAll<any>(`${act}/insights`, { level: "campaign", fields: INSIGHT_FIELDS, time_range: range }),
-      graphAll<any>(`${act}/insights`, { level: "adset", fields: "adset_id," + INSIGHT_FIELDS, time_range: range }, 40),
+      graphAllR<any>(`${act}/insights`, { level: "campaign", fields: INSIGHT_FIELDS, time_range: range }),
+      graphAllR<any>(`${act}/insights`, { level: "adset", fields: "adset_id," + INSIGHT_FIELDS, time_range: range }, 40),
     ]);
 
     // كيان صرف في الفترة (حتى $0.01) يُحتسب؛ صرفه 0 لا يدخل أياً كانت حالته
@@ -183,7 +183,7 @@ export async function syncClient(clientId: string): Promise<{ ok: boolean; detai
           .gte("day", from).order("day", { ascending: false }).limit(1);
         if (last?.[0]) since = addDays(last[0].day, -7) > from ? addDays(last[0].day, -7) : from; // آخر 7 أيام فقط
       }
-      const daily = await graphAll<any>(`${act}/insights`, {
+      const daily = await graphAllR<any>(`${act}/insights`, {
         level: "campaign", fields: INSIGHT_FIELDS, time_increment: 1, time_range: JSON.stringify({ since, until: to }),
       }, 40);
       const dRows = daily.filter((r: any) => campUuid.has(r.campaign_id)).map((r: any) => {
@@ -205,7 +205,7 @@ export async function syncClient(clientId: string): Promise<{ ok: boolean; detai
         ? await db.from("insights_range").select("id", { count: "exact", head: true }).eq("level", "campaign").eq("date_from", prev.from).in("entity_id", ids)
         : { count: 0 };
       if (count) return; // محفوظة سابقاً
-      const prevRows = await graphAll<any>(`${act}/insights`, { level: "campaign", fields: INSIGHT_FIELDS, time_range: JSON.stringify({ since: prev.from, until: prev.to }) });
+      const prevRows = await graphAllR<any>(`${act}/insights`, { level: "campaign", fields: INSIGHT_FIELDS, time_range: JSON.stringify({ since: prev.from, until: prev.to }) });
       const rows = prevRows.filter((r: any) => campUuid.has(r.campaign_id)).map((r: any) => {
         const k = campUuid.get(r.campaign_id)!;
         return { ...rowOf("campaign", k.id, r, k.type), date_from: prev.from, date_to: prev.to };
