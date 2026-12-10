@@ -43,12 +43,12 @@ export default function BreakdownPanel({ campaigns: allCampaigns, adsets: allAds
   // Effective data: live numbers replace the stored ones for the selected campaign / ad sets only
   const campaigns = useMemo(() => !useLive ? allCampaigns : allCampaigns.map((c) => {
     const s = live!.stats.find((x) => x.id === c.id);
-    return c.id === ent ? { ...c, spend: s?.spend || 0, result: s?.results || 0, impressions: s?.impressions || 0, clicks: s?.clicks || 0, reach: s?.reach || 0, follows: s?.follows || 0 } : c;
+    return c.id === ent ? { ...c, spend: s?.spend || 0, result: s?.results || 0, impressions: s?.impressions || 0, clicks: s?.clicks || 0, reach: s?.reach || 0, follows: s?.follows || 0, likes: s?.likes || 0 } : c;
   }), [allCampaigns, useLive, live, ent]);
   const adsets = useMemo(() => !useLive ? allAdsets : allAdsets.map((a) => {
     const s = live!.stats.find((x) => x.id === a.id);
     const inScope = a.id === ent || a.campaignId === ent;
-    return inScope ? { ...a, spend: s?.spend || 0, results: s?.results || 0, impressions: s?.impressions || 0, clicks: s?.clicks || 0, reach: s?.reach || 0, follows: s?.follows || 0 } : a;
+    return inScope ? { ...a, spend: s?.spend || 0, results: s?.results || 0, impressions: s?.impressions || 0, clicks: s?.clicks || 0, reach: s?.reach || 0, follows: s?.follows || 0, likes: s?.likes || 0 } : a;
   }), [allAdsets, useLive, live, ent]);
   const breakdown = useMemo<BreakdownRow[]>(() => !useLive ? baseBreakdown : live!.rows.map((r) => ({ ...r, level: "campaign" as const })), [baseBreakdown, useLive, live]);
   const [dim, setDim] = useState<(typeof DIMS)[number]["id"]>("results");
@@ -99,10 +99,10 @@ export default function BreakdownPanel({ campaigns: allCampaigns, adsets: allAds
       const rs = breakdown.filter((b) => b.entityId === id && b.dimension === "platform");
       return rs.reduce((s, r) => s + r.leads, 0);
     };
-    const mk = (name: string, type: string, x: { spend: number; results: number; impressions: number; clicks: number; reach: number; follows: number }, id: string, sub = false, stopped = false) => {
+    const mk = (name: string, type: string, x: { spend: number; results: number; impressions: number; clicks: number; reach: number; follows: number; likes: number }, id: string, sub = false, stopped = false) => {
       const isReach = type === "reach";
       return {
-        id, name, sub, stopped, spend: x.spend, results: x.results, reach: x.reach, leads: leadsOf(id), follows: x.follows,
+        id, name, sub, stopped, spend: x.spend, results: x.results, reach: x.reach, leads: leadsOf(id), follows: x.follows, likes: x.likes,
         cpr: x.results > 0 ? (isReach ? (x.spend / x.results) * 1000 : x.spend / x.results) : null,
         cpm: x.impressions > 0 ? (x.spend / x.impressions) * 1000 : null,
         ctr: x.impressions > 0 ? (x.clicks / x.impressions) * 100 : null,
@@ -110,12 +110,12 @@ export default function BreakdownPanel({ campaigns: allCampaigns, adsets: allAds
     };
     const c = campaigns.find((k) => k.id === ent);
     if (c) {
-      return [mk(c.name, c.type, { spend: c.spend, results: c.result, impressions: c.impressions, clicks: c.clicks, reach: c.reach, follows: c.follows }, c.id, false, !!c.status && c.status !== "ACTIVE"),
-        ...adsets.filter((a) => a.campaignId === c.id && a.spend > 0).map((a) => mk(a.name, c.type, { spend: a.spend, results: a.results, impressions: a.impressions, clicks: a.clicks, reach: a.reach, follows: a.follows }, a.id, true, !!a.effectiveStatus && a.effectiveStatus !== "ACTIVE"))];
+      return [mk(c.name, c.type, { spend: c.spend, results: c.result, impressions: c.impressions, clicks: c.clicks, reach: c.reach, follows: c.follows, likes: c.likes }, c.id, false, !!c.status && c.status !== "ACTIVE"),
+        ...adsets.filter((a) => a.campaignId === c.id && a.spend > 0).map((a) => mk(a.name, c.type, { spend: a.spend, results: a.results, impressions: a.impressions, clicks: a.clicks, reach: a.reach, follows: a.follows, likes: a.likes }, a.id, true, !!a.effectiveStatus && a.effectiveStatus !== "ACTIVE"))];
     }
     const a = adsets.find((x) => x.id === ent);
     const parent = a && campaigns.find((k) => k.id === a.campaignId);
-    return a && parent ? [mk(a.name, parent.type, { spend: a.spend, results: a.results, impressions: a.impressions, clicks: a.clicks, reach: a.reach, follows: a.follows }, a.id)] : [];
+    return a && parent ? [mk(a.name, parent.type, { spend: a.spend, results: a.results, impressions: a.impressions, clicks: a.clicks, reach: a.reach, follows: a.follows, likes: a.likes }, a.id)] : [];
   }, [breakdown, ent, campaigns, adsets, useLive, live]);
 
   const cprFmt = (v: number | null) => v === null ? "—" : "$" + (v < 0.01 ? v.toFixed(3) : v.toFixed(2)) + (info?.type === "reach" ? " /1K" : "");
@@ -155,14 +155,14 @@ export default function BreakdownPanel({ campaigns: allCampaigns, adsets: allAds
         summary.length === 0 ? <div className="empty" style={{ padding: 24 }}><b>No data yet</b></div> : (
           <div style={{ overflowX: "auto" }}>
             <table className="bt" key="results">
-              <thead><tr><th>Name</th><th>Spend</th><th>Results</th><th>CPR</th><th>Reach</th><th>CPM</th><th>CTR</th><th>Leads</th><th>Follows</th></tr></thead>
+              <thead><tr><th>Name</th><th>Spend</th><th>Results</th><th>CPR</th><th>Reach</th><th>CPM</th><th>CTR</th><th>Leads</th><th>Follows</th><th>Likes</th></tr></thead>
               <tbody>
                 {summary.map((r) => (
                   <tr key={r.id} style={r.stopped ? { opacity: 0.55 } : undefined}>
                     <td style={r.sub ? { paddingLeft: 22, color: "var(--t2)" } : { fontWeight: 700 }}>{r.sub ? "↳ " : ""}{r.name}{r.stopped && <span className="chip mute" style={{ marginLeft: 8 }}>Stopped</span>}</td>
                     <td>{money(r.spend)}</td><td>{num(r.results)}</td>
                     <td>{r.cpr === null ? "—" : "$" + (r.cpr < 0.01 ? r.cpr.toFixed(3) : r.cpr.toFixed(2)) + (info?.type === "reach" ? " /1K" : "")}</td>
-                    <td>{num(r.reach)}</td><td>{r.cpm === null ? "—" : "$" + r.cpm.toFixed(2)}</td><td>{r.ctr === null ? "—" : r.ctr.toFixed(2) + "%"}</td><td>{num(r.leads)}</td><td>{num(r.follows)}</td>
+                    <td>{num(r.reach)}</td><td>{r.cpm === null ? "—" : "$" + r.cpm.toFixed(2)}</td><td>{r.ctr === null ? "—" : r.ctr.toFixed(2) + "%"}</td><td>{num(r.leads)}</td><td>{num(r.follows)}</td><td>{num(r.likes)}</td>
                   </tr>
                 ))}
               </tbody>

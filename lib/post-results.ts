@@ -56,7 +56,7 @@ export async function pullPostResults(
   const time_range = JSON.stringify({ since: from, until: to });
   const rows = await graphAll<any>(`act_${act}/insights`, {
     level: "ad", time_range,
-    fields: "campaign_id,campaign_name,adset_name,ad_id,ad_name,spend,impressions,reach,actions,instagram_profile_visits,inline_link_clicks,clicks,video_thruplay_watched_actions",
+    fields: "campaign_id,campaign_name,adset_name,ad_id,ad_name,spend,impressions,reach,actions,results,instagram_profile_visits,inline_link_clicks,clicks,video_thruplay_watched_actions",
   }, 30);
 
   // follows are a separate field and need the same attribution setup as Ads Manager (best effort)

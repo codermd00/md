@@ -1,7 +1,7 @@
 import { createAdminSupabase } from "./supabase/server";
 import { graph, graphAll, graphIds } from "./meta";
 import { addDays, minDate, todayStr } from "./dates";
-import { followsOf, leadsOf, resultFor, typeFromGoal, type CampaignType } from "./results";
+import { followsOf, likesOf, leadsOf, resultFor, typeFromGoal, type CampaignType } from "./results";
 import { previousPeriod } from "./progress";
 import { syncBreakdowns } from "./sync-breakdown";
 import { syncPosts } from "./sync-posts";
@@ -14,7 +14,7 @@ const ACCOUNT_STATUS: Record<number, string> = {
 
 type Client = { id: string; name: string; ad_account_id: string; period_start: string | null; period_end: string | null; ig_user_id: string | null; run_posts: boolean };
 
-const INSIGHT_FIELDS = "campaign_id,spend,impressions,clicks,reach,frequency,actions,instagram_profile_visits,video_thruplay_watched_actions";
+const INSIGHT_FIELDS = "campaign_id,spend,impressions,clicks,reach,frequency,actions,results,instagram_profile_visits,video_thruplay_watched_actions";
 const FINAL_AFTER_DAYS = 7; // بعد انتهاء الفترة بأسبوع تُعتبر أرقامها نهائية (نافذة إسناد 7 أيام) ولا تُجلب ثانيةً
 
 /**
@@ -135,13 +135,13 @@ export async function syncClient(clientId: string): Promise<{ ok: boolean; detai
     out.push({
       level: "account", entity_id: c.id, date_from: from, date_to: to,
       spend: Number(a?.spend) || 0, impressions: Number(a?.impressions) || 0, clicks: Number(a?.clicks) || 0,
-      reach: Number(a?.reach) || 0, frequency: a?.frequency ? Number(a.frequency) : null, results: 0, follows: 0, result_type: null, synced_at: nowIso,
+      reach: Number(a?.reach) || 0, frequency: a?.frequency ? Number(a.frequency) : null, results: 0, follows: 0, likes: 0, result_type: null, synced_at: nowIso,
     });
     const rowOf = (level: string, entity: string, r: any, type: CampaignType) => ({
       level, entity_id: entity, date_from: from, date_to: to,
       spend: Number(r.spend) || 0, impressions: Number(r.impressions) || 0, clicks: Number(r.clicks) || 0,
       reach: Number(r.reach) || 0, frequency: r.frequency ? Number(r.frequency) : null,
-      results: resultFor(type, r), follows: followsOf(r), result_type: type, synced_at: nowIso,
+      results: resultFor(type, r), follows: followsOf(r), likes: likesOf(r), result_type: type, synced_at: nowIso,
     });
     for (const r of campIns) {
       const k = campUuid.get(r.campaign_id);

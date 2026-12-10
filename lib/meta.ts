@@ -54,7 +54,14 @@ export async function graphAll<T = any>(
   params: Record<string, string | number | undefined> = {},
   maxPages = 20
 ): Promise<T[]> {
-  let page: any = await graph<any>(path, { limit: 200, ...params });
+  let page: any;
+  try { page = await graph<any>(path, { limit: 200, ...params }); }
+  catch (e) {
+    // the `results` field (Facebook Page visits) is not accepted in every combination: retry without it
+    const f = typeof params.fields === "string" ? params.fields : "";
+    if (!/(^|,)results(,|$)/.test(f)) throw e;
+    page = await graph<any>(path, { limit: 200, ...params, fields: f.split(",").filter((x) => x !== "results").join(",") });
+  }
   const out: T[] = [...(page.data || [])];
   let n = 1;
   while (page.paging?.next && n < maxPages) {

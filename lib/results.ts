@@ -5,14 +5,14 @@ export function typeFromGoal(goal?: string | null): CampaignType {
   const g = (goal || "").toUpperCase();
   if (g === "CONVERSATIONS" || g === "MESSAGING_PURCHASE_CONVERSION" || g === "MESSAGING_APPOINTMENT_CONVERSION") return "messages";
   if (g === "REACH" || g === "IMPRESSIONS" || g === "AD_RECALL_LIFT") return "reach";
-  if (g === "VISIT_INSTAGRAM_PROFILE" || g === "PROFILE_VISIT" || g === "INSTAGRAM_PROFILE_VISIT") return "visit";
+  if (g === "VISIT_INSTAGRAM_PROFILE" || g === "PROFILE_VISIT" || g === "INSTAGRAM_PROFILE_VISIT" || g === "PROFILE_AND_PAGE_ENGAGEMENT") return "visit";
   if (g === "LEAD_GENERATION" || g === "QUALITY_LEAD" || g === "QUALITY_CALL") return "leads";
   if (g === "THRUPLAY" || g === "VIDEO_VIEWS") return "thruplay";
   if (g === "POST_ENGAGEMENT" || g === "ENGAGED_USERS" || g === "PAGE_LIKES") return "engagement";
   return "other";
 }
 
-type Row = { actions?: { action_type: string; value: string }[]; reach?: string; instagram_profile_visits?: string; instagram_profile_follow?: string; video_thruplay_watched_actions?: { action_type: string; value: string }[] };
+type Row = { results?: { indicator?: string; values?: { value?: string }[] }[]; actions?: { action_type: string; value: string }[]; reach?: string; instagram_profile_visits?: string; instagram_profile_follow?: string; video_thruplay_watched_actions?: { action_type: string; value: string }[] };
 
 const pick = (row: Row, types: string[]) => {
   for (const t of types) {
@@ -35,6 +35,9 @@ export function resultFor(type: CampaignType, row: Row): number {
       if (direct) return direct;
       const exact = pick(row, ["instagram_profile_visits", "instagram_profile_visit", "profile_visit", "profile_visits"]);
       if (exact) return exact;
+      // Facebook Page visits: Meta reports this result only in the `results` field (indicator page_visit_view), not in actions
+      const pv = row.results?.find((x) => /page_visit|profile_visit/i.test(String(x.indicator)));
+      if (pv) return Number(pv.values?.[0]?.value) || 0;
       // احتياط: أي action_type يحتوي profile_visit
       const fuzzy = row.actions?.find((x) => /profile[_ ]?visit/i.test(x.action_type));
       return fuzzy ? Number(fuzzy.value) || 0 : 0;
@@ -78,6 +81,11 @@ export function leadsOf(row: Row): number {
   if (known) return known;
   const any = (row.actions || []).filter((a) => /lead/i.test(a.action_type)).map((a) => Number(a.value) || 0);
   return any.length ? Math.max(...any) : 0;
+}
+
+/** Page likes (the "like" action) */
+export function likesOf(row: Row): number {
+  return pick(row, ["like"]);
 }
 
 /** Instagram follows attributed to the ads (Ads Manager "Instagram follows") */

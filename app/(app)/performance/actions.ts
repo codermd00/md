@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { graphAll } from "@/lib/meta";
 import { SPEC, DIMENSIONS } from "@/lib/sync-breakdown";
-import { leadsOf, resultFor, type CampaignType } from "@/lib/results";
+import { leadsOf, likesOf, resultFor, type CampaignType } from "@/lib/results";
 
 export async function saveGoal(input: {
   campaignId: string; periodStart: string; budget: string; target: string;
@@ -27,11 +27,11 @@ export async function saveGoal(input: {
   return { ok: true, message: "Saved" };
 }
 
-export type RangeStat = { id: string; spend: number; results: number; impressions: number; clicks: number; reach: number; leads: number; follows: number };
+export type RangeStat = { id: string; spend: number; results: number; impressions: number; clicks: number; reach: number; leads: number; follows: number; likes: number };
 export type RangeRow = { entityId: string; dimension: string; key: string; spend: number; impressions: number; clicks: number; reach: number; results: number; leads: number; follows: number };
 export type RangeResult = { ok: boolean; message: string; stats: RangeStat[]; rows: RangeRow[] };
 
-const RANGE_FIELDS = "spend,impressions,clicks,reach,actions,instagram_profile_visits,video_thruplay_watched_actions";
+const RANGE_FIELDS = "spend,impressions,clicks,reach,actions,results,instagram_profile_visits,video_thruplay_watched_actions";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Temporary, live numbers from Meta for one campaign / ad set over a custom day range. Nothing is saved. */
@@ -67,7 +67,7 @@ export async function rangeBreakdown(entityId: string, from: string, to: string)
     for (const x of (sets || []) as any[]) setUuid.set(x.meta_id, x.id);
   }
   const stats = new Map<string, RangeStat>();
-  const blank = (id: string): RangeStat => ({ id, spend: 0, results: 0, impressions: 0, clicks: 0, reach: 0, leads: 0, follows: 0 });
+  const blank = (id: string): RangeStat => ({ id, spend: 0, results: 0, impressions: 0, clicks: 0, reach: 0, leads: 0, follows: 0, likes: 0 });
   const errs: string[] = [];
 
   try {
@@ -79,7 +79,7 @@ export async function rangeBreakdown(entityId: string, from: string, to: string)
         if (!id) continue;
         const st = stats.get(id) || blank(id);
         st.spend += Number(r.spend) || 0; st.impressions += Number(r.impressions) || 0; st.clicks += Number(r.clicks) || 0; st.reach += Number(r.reach) || 0;
-        st.results += resultFor(type, r); st.leads += leadsOf(r);
+        st.results += resultFor(type, r); st.leads += leadsOf(r); st.likes += likesOf(r);
         stats.set(id, st);
       }
     }));
