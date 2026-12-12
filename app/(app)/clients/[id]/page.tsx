@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { daysLeft, todayStr } from "@/lib/dates";
-import { TYPE_LABEL, type CampaignType } from "@/lib/results";
-import { EditClientButton, EditGoalButton } from "@/components/ClientPageEdit";
+import { addDays, daysLeft, todayStr } from "@/lib/dates";
+import { cprValue, TYPE_LABEL, type CampaignType } from "@/lib/results";
+import { campaignStart, computeProgress } from "@/lib/progress";
+import { EditClientButton } from "@/components/ClientPageEdit";
 
 export const dynamic = "force-dynamic";
 const money = (n: number) => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -19,13 +20,19 @@ export default async function ClientPage({ params }: { params: { id: string } })
   const { data: c } = await sb.from("clients").select("*").eq("id", params.id).single();
   if (!c) notFound();
 
-  const { data: camps } = await sb.from("campaigns").select("id,name,type,effective_status").eq("client_id", c.id);
+  const { data: camps } = await sb.from("campaigns").select("id,name,type,effective_status,start_time,stop_time").eq("client_id", c.id);
   const { data: accts } = await sb.from("client_accounts").select("page_id,ig_user_id,ig_username").eq("client_id", c.id).order("created_at");
   const ids = (camps || []).map((k: any) => k.id);
-  const [{ data: ranges }, { data: goals }] = await Promise.all([
-    ids.length ? sb.from("insights_range").select("entity_id,date_from,spend,synced_at").eq("level", "campaign").in("entity_id", ids).order("synced_at", { ascending: false }) : Promise.resolve({ data: [] as any[] }),
+  const today = todayStr();
+  const nowIso = new Date().toISOString();
+  const [{ data: ranges }, { data: goals }, { data: liveAdsets }, { data: recent }, { data: thr }] = await Promise.all([
+    ids.length ? sb.from("insights_range").select("entity_id,date_from,spend,results,synced_at").eq("level", "campaign").in("entity_id", ids).order("synced_at", { ascending: false }) : Promise.resolve({ data: [] as any[] }),
     c.period_start && ids.length ? sb.from("campaign_goals").select("campaign_id,budget,target").eq("period_start", c.period_start).in("campaign_id", ids) : Promise.resolve({ data: [] as any[] }),
+    ids.length ? sb.from("ad_sets").select("campaign_id").eq("effective_status", "ACTIVE").or(`end_time.is.null,end_time.gt.${nowIso}`).in("campaign_id", ids) : Promise.resolve({ data: [] as any[] }),
+    ids.length ? sb.from("insights_daily").select("entity_id").eq("level", "campaign").gte("day", addDays(today, -2)).gt("spend", 0).in("entity_id", ids) : Promise.resolve({ data: [] as any[] }),
+    sb.from("settings").select("value").eq("key", "late_threshold"),
   ]);
+  const threshold = Number((thr || [])[0]?.value) || 95;
 
   // Budget split per campaign: spent, still reserved for it, and what is committed in total
   const rows = (camps || []).map((k: any) => {
@@ -37,10 +44,32 @@ export default async function ClientPage({ params }: { params: { id: string } })
     return { k, spend, budget, target, balance: budget !== null ? budget - spend : null, committed: Math.max(budget || 0, spend) };
   }).filter((x: any) => x.spend > 0 || (x.budget || 0) > 0 || x.k.effective_status === "ACTIVE").sort((a: any, b: any) => b.committed - a.committed);
 
+  // campaigns running now: ON, not past their stop date, a live ad set, and delivered in the last 3 days (or just started)
+  const nowMs = Date.now();
+  const liveSets = new Set((liveAdsets || []).map((a: any) => a.campaign_id));
+  const delivered = new Set((recent || []).map((r: any) => r.entity_id));
+  const running = (k: any): boolean => {
+    if (String(k.effective_status || "") !== "ACTIVE") return false;
+    if (k.stop_time && new Date(k.stop_time).getTime() <= nowMs) return false;
+    if (!liveSets.has(k.id)) return false;
+    const fresh = k.start_time && nowMs - new Date(k.start_time).getTime() < 3 * 864e5;
+    return delivered.has(k.id) || !!fresh;
+  };
+  const live = rows.filter((x: any) => running(x.k)).map((x: any) => {
+    const r = (ranges || []).find((y: any) => y.entity_id === x.k.id && (!c.period_start || y.date_from === c.period_start));
+    const result = r ? Number(r.results) : 0;
+    const p = computeProgress({
+      type: x.k.type, periodStart: campaignStart(c.period_start, x.k.start_time, c.period_end), periodEnd: c.period_end, today,
+      result, spend: x.spend, goalTarget: x.target, goalBudget: x.budget, threshold,
+    });
+    return { ...x, result, p, cpr: cprValue(x.k.type as CampaignType, x.spend, result) };
+  }).sort((a: any, b: any) => (a.p.status === "late" ? 0 : 1) - (b.p.status === "late" ? 0 : 1) || b.spend - a.spend);
+
   const total = Number(c.budget) || 0;
   const spent = rows.reduce((s: number, x: any) => s + x.spend, 0);
-  const reserved = rows.reduce((s: number, x: any) => s + Math.max(0, (x.budget || 0) - x.spend), 0);
-  const committed = rows.reduce((s: number, x: any) => s + x.committed, 0);
+  // only campaigns running now still hold their unspent budget; finished ones release it
+  const reserved = live.reduce((s: number, x: any) => s + Math.max(0, (x.budget || 0) - x.spend), 0);
+  const committed = spent + reserved;
   const free = total - committed;            // not given to any campaign yet
   const left = daysLeft(c.period_end, todayStr());
   const pct = (n: number) => (total > 0 ? Math.min(100, Math.max(0, (n / total) * 100)) : 0);
@@ -105,27 +134,33 @@ export default async function ClientPage({ params }: { params: { id: string } })
       </div>
 
       <div className="card" style={{ marginBottom: 18 }}>
-        <h3>Budget by campaign</h3>
-        {rows.length === 0 ? (
-          <div className="empty"><b>No campaign budgets yet</b></div>
+        <h3>Running campaigns</h3>
+        {live.length === 0 ? (
+          <div className="empty"><b>No running campaigns</b></div>
         ) : (
-          <div style={{ overflowX: "auto" }}><table className="tbl tcards">
-            <thead><tr><th>Campaign</th><th>Type</th><th>Status</th><th>Budget</th><th>Spent</th><th>Balance</th><th>Share</th><th></th></tr></thead>
-            <tbody>
-              {rows.map(({ k, spend, budget, target, balance, committed }: any) => (
-                <tr key={k.id}>
-                  <td><b>{k.name}</b></td>
-                  <td><span className="chip mute">{TYPE_LABEL[k.type as CampaignType]}</span></td>
-                  <td><span className={`chip ${k.effective_status === "ACTIVE" ? "ok" : "mute"}`}>{k.effective_status}</span></td>
-                  <td data-label="Budget">{budget !== null ? money(budget) : "—"}</td>
-                  <td data-label="Spent">{money(spend)}</td>
-                  <td data-label="Balance" style={balance !== null && balance < 0 ? { color: "var(--red)" } : undefined}>{balance !== null ? money(balance) : "—"}</td>
-                  <td data-label="Share">{total > 0 ? `${Math.round((committed / total) * 100)}%` : "—"}</td>
-                  <td>{c.period_start && <EditGoalButton campaignId={k.id} name={k.name} typeLabel={TYPE_LABEL[k.type as CampaignType]} periodStart={c.period_start} budget={budget} target={target} />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
+          <div className="rcl">
+            {live.map(({ k, spend, budget, target, result, p, cpr }: any) => {
+              const st = p.status as string;
+              const cls = st === "achieved" || st === "on_track" ? "ok" : st === "no_target" ? "warn" : "bad";
+              const label = ({ achieved: "Achieved", on_track: "On track", late: "Late", missed: "Missed", no_target: "No target" } as Record<string, string>)[st];
+              const w = p.pct !== null ? Math.min(100, Math.max(0, p.pct)) : 0;
+              return (
+                <div className="rc" key={k.id}>
+                  <div className="rch">
+                    <b>{k.name}</b>
+                    <span className="chip mute sm">{TYPE_LABEL[k.type as CampaignType]}</span>
+                    <span className={`chip sm ${cls}`} style={{ marginLeft: "auto" }}>{label}</span>
+                  </div>
+                  {target !== null && <div className={`bar${st === "late" || st === "missed" ? " over" : ""}`}><i style={{ width: `${w}%` }} /></div>}
+                  <div className="rcs">
+                    <div><span>Results</span><b>{result.toLocaleString("en-US")}{target !== null ? ` / ${target.toLocaleString("en-US")}` : ""}</b></div>
+                    <div><span>Price</span><b>{cpr === null ? "—" : limitText(k.type, cpr)}</b></div>
+                    <div><span>Spent</span><b>{money(spend)}{budget !== null ? ` / ${money(budget)}` : ""}</b></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 

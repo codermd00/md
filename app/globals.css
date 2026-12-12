@@ -343,3 +343,11 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 
 /* no zoom: stop double-tap / pinch zoom on iPhone */
 html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
+
+/* client page: running campaigns report */
+.rcl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.rc{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.rc .rch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rc .rcs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rc .rcs span{display:block;font-size:11px;color:var(--t3);margin-bottom:2px}
+.rc .rcs b{font-size:13.5px}
