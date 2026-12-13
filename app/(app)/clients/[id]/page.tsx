@@ -62,6 +62,7 @@ export default async function ClientPage({ params }: { params: { id: string } })
   }).sort((a: any, b: any) => (b.on ? 1 : 0) - (a.on ? 1 : 0) || (a.p.status === "late" ? 0 : 1) - (b.p.status === "late" ? 0 : 1) || b.spend - a.spend);
   const liveOn = live.filter((x: any) => x.on);
 
+
   const total = Number(c.budget) || 0;
   const spent = rows.reduce((s: number, x: any) => s + x.spend, 0);
   // only campaigns running now still hold their unspent budget; finished ones release it

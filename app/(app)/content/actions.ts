@@ -317,10 +317,13 @@ export async function duplicatePost(id: string): Promise<{ ok: boolean; message:
   const { error } = await sb.from("posts").insert({
     client_id: p.client_id, ig_media_id: p.ig_media_id, shortcode: p.shortcode, permalink: p.permalink, media_type: p.media_type,
     caption: p.caption, username: p.username, thumb_path: p.thumb_path, posted_at: p.posted_at, eligible: p.eligible, ineligible_reason: p.ineligible_reason,
-    platform: p.platform || "instagram", status: "ready", budget: p.budget, days: p.days, copy_of: p.copy_of || p.id,
+    platform: p.platform || "instagram", ig_user_id: p.ig_user_id || null, status: "ready", budget: p.budget, days: p.days, copy_of: p.copy_of || p.id,
+    // same setup as the previous run: only the changes are left to do
+    mode: p.mode || null, meta_campaign_id: p.meta_campaign_id || null, meta_campaign_name: p.meta_campaign_name || null,
+    meta_adset_id: p.meta_adset_id || null, meta_adset_name: p.meta_adset_name || null,
   });
   revalidatePath("/content");
-  return error ? { ok: false, message: error.message } : { ok: true, message: "New copy added as Ready" };
+  return error ? { ok: false, message: error.message } : { ok: true, message: "New copy added as Ready, same settings" };
 }
 
 

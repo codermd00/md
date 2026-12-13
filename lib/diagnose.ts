@@ -2,7 +2,13 @@ import { diffDays } from "./dates";
 import type { Progress } from "./progress";
 import type { CampaignType } from "./results";
 
-export type Finding = { level: "bad" | "warn" | "ok"; title: string; cause: string; action: string };
+export type Finding = { level: "bad" | "warn" | "ok"; title: string; cause: string; action: string; kind?: "spend" };
+
+/** Late only because the budget was not spent as planned (no price, results or delivery problem): shown orange instead of red */
+export const lateBySpendOnly = (status: string, findings: Finding[]): boolean => {
+  const issues = findings.filter((f) => f.level !== "ok");
+  return status === "late" && issues.length > 0 && issues.every((f) => f.kind === "spend");
+};
 
 export type DailyPoint = { day: string; spend: number; results: number; impressions: number; clicks: number };
 export type AdSetPoint = { name: string; effectiveStatus: string; spend: number; results: number };
@@ -95,7 +101,7 @@ export function diagnose(i: DiagInput): Finding[] {
       const left = Math.max(0, i.goalBudget - i.spend);
       const needDaily = p.daysLeft && p.daysLeft > 0 ? left / p.daysLeft : null;
       out.push({
-        level: share < 60 ? "bad" : "warn",
+        level: share < 60 ? "bad" : "warn", kind: "spend",
         title: `الصرف متأخر عن الخطة بمقدار ${d2(missing)} (صُرف ${d2(i.spend)} من ${d2(planned)} المخطط حتى اليوم)`,
         cause: `الخطة ${d2(planDaily)} يومياً، والميزانية لم تُصرف بهذا المعدل.`,
         action: needDaily !== null
