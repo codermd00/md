@@ -105,6 +105,7 @@ export default function BreakdownPanel({ campaigns: allCampaigns, adsets: allAds
         id, name, sub, stopped, spend: x.spend, results: x.results, reach: x.reach, leads: leadsOf(id), follows: x.follows, likes: x.likes,
         cpr: x.results > 0 ? (isReach ? (x.spend / x.results) * 1000 : x.spend / x.results) : null,
         cpm: x.impressions > 0 ? (x.spend / x.impressions) * 1000 : null,
+        freq: x.reach > 0 ? x.impressions / x.reach : null,
         ctr: x.impressions > 0 ? (x.clicks / x.impressions) * 100 : null,
       };
     };
@@ -155,14 +156,14 @@ export default function BreakdownPanel({ campaigns: allCampaigns, adsets: allAds
         summary.length === 0 ? <div className="empty" style={{ padding: 24 }}><b>No data yet</b></div> : (
           <div style={{ overflowX: "auto" }}>
             <table className="bt" key="results">
-              <thead><tr><th>Name</th><th>Spend</th><th>Results</th><th>CPR</th><th>Reach</th><th>CPM</th><th>CTR</th><th>Leads</th><th>Follows</th><th>Likes</th></tr></thead>
+              <thead><tr><th>Name</th><th>Spend</th><th>Results</th><th>CPR</th><th>Reach</th><th>Freq</th><th>CPM</th><th>CTR</th><th>Leads</th><th>Follows</th><th>Likes</th></tr></thead>
               <tbody>
                 {summary.map((r) => (
                   <tr key={r.id} style={r.stopped ? { opacity: 0.55 } : undefined}>
                     <td style={r.sub ? { paddingLeft: 22, color: "var(--t2)" } : { fontWeight: 700 }}>{r.sub ? "↳ " : ""}{r.name}{r.stopped && <span className="chip mute" style={{ marginLeft: 8 }}>Stopped</span>}</td>
                     <td>{money(r.spend)}</td><td>{num(r.results)}</td>
                     <td>{r.cpr === null ? "—" : "$" + (r.cpr < 0.01 ? r.cpr.toFixed(3) : r.cpr.toFixed(2)) + (info?.type === "reach" ? " /1K" : "")}</td>
-                    <td>{num(r.reach)}</td><td>{r.cpm === null ? "—" : "$" + r.cpm.toFixed(2)}</td><td>{r.ctr === null ? "—" : r.ctr.toFixed(2) + "%"}</td><td>{num(r.leads)}</td><td>{num(r.follows)}</td><td>{num(r.likes)}</td>
+                    <td>{num(r.reach)}</td><td style={r.freq !== null && r.freq >= 3 ? { color: "var(--red)", fontWeight: 700 } : r.freq !== null && r.freq >= 2.2 ? { color: "var(--orange)" } : undefined}>{r.freq === null ? "—" : r.freq.toFixed(1)}</td><td>{r.cpm === null ? "—" : "$" + r.cpm.toFixed(2)}</td><td>{r.ctr === null ? "—" : r.ctr.toFixed(2) + "%"}</td><td>{num(r.leads)}</td><td>{num(r.follows)}</td><td>{num(r.likes)}</td>
                   </tr>
                 ))}
               </tbody>
