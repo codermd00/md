@@ -19,3 +19,11 @@ export async function markSeen(campaignId: string, periodStart: string, spend: n
   await sb.from("attention_seen").upsert({ campaign_id: campaignId, period_start: periodStart, spend_at_seen: spend, seen_at: new Date().toISOString() });
   revalidatePath("/overview");
 }
+
+export async function setClientPriority(clientId: string, priority: boolean) {
+  const sb = createServerSupabase();
+  const { data: u } = await sb.auth.getUser();
+  if (!u.user) return;
+  await sb.from("clients").update({ priority }).eq("id", clientId);
+  revalidatePath("/overview");
+}

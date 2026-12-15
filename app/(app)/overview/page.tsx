@@ -47,7 +47,7 @@ export default async function OverviewPage() {
   ]);
 
   const [{ data: clients }, { data: setRows }, { data: camps }, { data: logs }, { data: seenRows }] = await Promise.all([
-    sb.from("clients").select("id,name,period_start,period_end,account_status,synced_at").order("name"),
+    sb.from("clients").select("id,name,period_start,period_end,account_status,synced_at,priority").order("name"),
     sb.from("settings").select("key,value").eq("key", "late_threshold"),
     sb.from("campaigns").select("id,client_id,name,type,effective_status,start_time,stop_time"),
     sb.from("sync_log").select("client_id,ok,detail,created_at").gte("created_at", dayAgo).order("created_at", { ascending: false }).limit(200),
@@ -153,7 +153,7 @@ export default async function OverviewPage() {
       id: c.id, name: c.name, left: left === null ? "No period" : left === 0 ? "Ends today" : `${left} days left`,
       ring: g.rows.length ? Math.round((ok / g.rows.length) * 100) : 0, ringText: g.rows.length ? `${ok}/${g.rows.length}` : "—",
       color, count: g.rows.length + g.noTarget.length, chips,
-      late: late.length > 0, account: g.notes.some((n) => n.level === "bad"), noTarget: g.noTarget.length > 0,
+      priority: !!c.priority, late: late.length > 0, account: g.notes.some((n) => n.level === "bad"), noTarget: g.noTarget.length > 0,
     };
   });
 
