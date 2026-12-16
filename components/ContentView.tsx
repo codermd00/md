@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import WatchButton from "./WatchButton";
 import PostResults from "./PostResults";
-import { addPost, skipPosts, duplicatePost, hidePost, listTargets, previewRun, refreshPosts, resetPost, runPost, savePost, type TargetCampaign } from "@/app/(app)/content/actions";
+import { addPost, fetchFacebookPosts, skipPosts, duplicatePost, hidePost, listTargets, previewRun, refreshPosts, resetPost, runPost, savePost, type TargetCampaign } from "@/app/(app)/content/actions";
 
 export type PostCard = {
   platform: "instagram" | "facebook"; id: string; clientId: string; clientName: string; igMediaId: string; shortcode: string; permalink: string; mediaType: string;
@@ -55,6 +55,7 @@ export default function ContentView({ clients, posts, initialClient = "" }: { in
             <>
               <input placeholder="Post link or code" dir="ltr" value={fb ?? ""} onChange={(e) => setFb(e.target.value)} style={{ width: 190, padding: "7px 10px", fontSize: 13 }} />
               <button className="btn pri" disabled={pending || !(fb || "").trim()} onClick={() => start(async () => { const r = await addPost(client, fb || ""); setMsg(r.ok ? "" : r.message); if (r.ok) { setFb(null); router.refresh(); } })}>Add post</button>
+              <button className="btn" title="Get the latest Facebook post" disabled={pending} onClick={() => start(async () => { const r = await fetchFacebookPosts(client, 1); setMsg(r.ok && r.message.startsWith("Added") ? "" : r.message); router.refresh(); })}>Latest FB</button>
             </>
           )}
         </div>

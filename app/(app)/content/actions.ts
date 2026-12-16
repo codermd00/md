@@ -418,29 +418,31 @@ async function saveFbPost(db: any, clientId: string, storyId: string, code: stri
 export async function fetchFacebookPosts(clientId: string, count: number): Promise<{ ok: boolean; message: string }> {
   await requireUser();
   const db = createAdminSupabase();
-  const { data: c } = await db.from("clients").select("id,page_id").eq("id", clientId).maybeSingle();
-  if (!c) return { ok: false, message: "Client not found" };
-  if (!c.page_id) return { ok: false, message: "Client has no Page ID (edit in Clients)" };
+  const pages = [...new Set((await loadBranches(db, clientId)).map((b) => b.page_id).filter(Boolean) as string[])];
+  if (!pages.length) return { ok: false, message: "Client has no Page ID (edit in Clients)" };
   const limit = Math.min(Math.max(Math.round(count) || 1, 1), 50);
-  let list: any[] = [];
-  try {
-    const pt = (await graph<any>(c.page_id, { fields: "access_token" })).access_token;
-    if (!pt) return { ok: false, message: "Meta did not return a Page access token for this page" };
-    const r = await graph<{ data: any[] }>(`${c.page_id}/posts`, { fields: FB_FIELDS, limit }, pt);
-    list = r.data || [];
-  } catch (e: any) { return { ok: false, message: e?.message || "Meta request failed" }; }
-  if (!list.length) return { ok: true, message: "No posts found" };
-  const sidOf = (m: any) => String(m.promotable_id || m.id);
-  const { data: have } = await db.from("posts").select("ig_media_id").eq("client_id", clientId).in("ig_media_id", [...list.map(sidOf), ...list.map((m) => String(m.id))]);
-  const known = new Set((have || []).map((x: any) => x.ig_media_id));
   let added = 0; let err = "";
-  for (const m of list) {
-    if (known.has(sidOf(m)) || known.has(String(m.id))) continue;
-    const r = await saveFbPost(db, clientId, sidOf(m), sidOf(m).split("_")[1] || sidOf(m), m, "");
-    if (r.error) err = r.error; else added++;
+  for (const pageId of pages) {
+    let list: any[] = [];
+    try {
+      const pt = (await graph<any>(pageId, { fields: "access_token" })).access_token;
+      if (!pt) { err = "Meta did not return a Page access token for this page"; continue; }
+      const r = await graph<{ data: any[] }>(`${pageId}/posts`, { fields: FB_FIELDS, limit }, pt);
+      list = r.data || [];
+    } catch (e: any) { err = e?.message || "Meta request failed"; continue; }
+    if (!list.length) continue;
+    const sidOf = (m: any) => String(m.promotable_id || m.id);
+    const { data: have } = await db.from("posts").select("ig_media_id").eq("client_id", clientId).in("ig_media_id", [...list.map(sidOf), ...list.map((m) => String(m.id))]);
+    const known = new Set((have || []).map((x: any) => x.ig_media_id));
+    for (const m of list) {
+      if (known.has(sidOf(m)) || known.has(String(m.id))) continue;
+      const r = await saveFbPost(db, clientId, sidOf(m), sidOf(m).split("_")[1] || sidOf(m), m, "");
+      if (r.error) err = r.error; else added++;
+    }
   }
   revalidatePath("/content");
-  return err ? { ok: false, message: err } : { ok: true, message: added ? `Added ${added} Facebook post(s)` : "No new posts" };
+  if (added) return { ok: true, message: `Added ${added} Facebook post${added > 1 ? "s" : ""}` };
+  return err ? { ok: false, message: err } : { ok: true, message: "No new Facebook post" };
 }
 
 
