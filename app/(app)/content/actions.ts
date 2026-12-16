@@ -96,6 +96,14 @@ export async function skipPosts(ids: string[]): Promise<{ ok: boolean; message: 
   return error ? { ok: false, message: error.message } : { ok: true, message: `Skipped ${data?.length || 0}` };
 }
 
+/** Manual add of a post that was deleted (hidden) earlier: bring the same row back as Ready. */
+async function restoreHidden(db: any, clientId: string, mediaId: string): Promise<boolean> {
+  const { data } = await db.from("posts").select("id,hidden").eq("client_id", clientId).eq("ig_media_id", mediaId).is("copy_of", null).eq("hidden", true).limit(1);
+  if (!data?.length) return false;
+  await db.from("posts").update({ hidden: false, status: "ready", error: null }).eq("id", data[0].id);
+  return true;
+}
+
 /** حذف = إخفاء (لا يعود عند الجلب القادم) */
 export async function hidePost(id: string): Promise<{ ok: boolean }> {
   const sb = await requireUser();
@@ -369,7 +377,10 @@ export async function addFacebookPost(clientId: string, input: string): Promise<
   }
   const post0 = storyId.split("_")[1];
   const { data: dup } = await db.from("posts").select("id").eq("client_id", clientId).eq("ig_media_id", storyId).is("copy_of", null).limit(1);
-  if (dup?.length) return { ok: false, message: "This post is already added" };
+  if (dup?.length) {
+    if (await restoreHidden(db, clientId, storyId)) { revalidatePath("/content"); return { ok: true, message: "Added" }; }
+    return { ok: false, message: "This post is already added" };
+  }
 
   // read the post: try the saved Page ID, then the owner ID in the link; Meta returns the canonical ID to use in ads (promotable_id)
   let info: any = null;
@@ -381,7 +392,10 @@ export async function addFacebookPost(clientId: string, input: string): Promise<
   if (info) storyId = String(info.promotable_id || info.id || storyId);
   const code = storyId.split("_")[1] || post0;
   const { data: dup2 } = await db.from("posts").select("id").eq("client_id", clientId).eq("ig_media_id", storyId).is("copy_of", null).limit(1);
-  if (dup2?.length) return { ok: false, message: "This post is already added" };
+  if (dup2?.length) {
+    if (await restoreHidden(db, clientId, storyId)) { revalidatePath("/content"); return { ok: true, message: "Added" }; }
+    return { ok: false, message: "This post is already added" };
+  }
   const r = await saveFbPost(db, clientId, storyId, code, info, /^https?:\/\//i.test(t) ? t : "");
   revalidatePath("/content");
   return r.error ? { ok: false, message: r.error } : { ok: true, message: info ? "Added" : "Added (details unavailable)" };
@@ -435,7 +449,10 @@ export async function fetchFacebookPosts(clientId: string, count: number): Promi
     const { data: have } = await db.from("posts").select("ig_media_id").eq("client_id", clientId).in("ig_media_id", [...list.map(sidOf), ...list.map((m) => String(m.id))]);
     const known = new Set((have || []).map((x: any) => x.ig_media_id));
     for (const m of list) {
-      if (known.has(sidOf(m)) || known.has(String(m.id))) continue;
+      if (known.has(sidOf(m)) || known.has(String(m.id))) {
+        if (await restoreHidden(db, clientId, sidOf(m)) || await restoreHidden(db, clientId, String(m.id))) added++;
+        continue;
+      }
       const r = await saveFbPost(db, clientId, sidOf(m), sidOf(m).split("_")[1] || sidOf(m), m, "");
       if (r.error) err = r.error; else added++;
     }
@@ -478,7 +495,10 @@ async function addInstagramPost(clientId: string, input: string): Promise<{ ok: 
   if (!m) return { ok: false, message: lastErr || `Post ${code} not found in the latest 500 posts of this client's accounts` };
 
   const { data: ex } = await db.from("posts").select("id,status").eq("client_id", clientId).eq("ig_media_id", m.id).is("copy_of", null).limit(1);
-  if (ex?.length) return { ok: false, message: `Already added (${ex[0].status})` };
+  if (ex?.length) {
+    if (await restoreHidden(db, clientId, m.id)) { revalidatePath("/content"); return { ok: true, message: "Added" }; }
+    return { ok: false, message: `Already added (${ex[0].status})` };
+  }
 
   const src = m.media_type === "VIDEO" ? m.thumbnail_url : (m.media_url || m.children?.data?.[0]?.media_url || m.thumbnail_url);
   const thumb = src ? await storeThumb(db as any, clientId, m.id, src) : null;
