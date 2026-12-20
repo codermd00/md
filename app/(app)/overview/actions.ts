@@ -27,3 +27,11 @@ export async function setClientPriority(clientId: string, priority: boolean) {
   await sb.from("clients").update({ priority }).eq("id", clientId);
   revalidatePath("/overview");
 }
+
+export async function markContacted(clientId: string) {
+  const sb = createServerSupabase();
+  const { data: u } = await sb.auth.getUser();
+  if (!u.user) return;
+  await sb.from("clients").update({ last_contact_at: new Date().toISOString() }).eq("id", clientId);
+  revalidatePath("/overview");
+}

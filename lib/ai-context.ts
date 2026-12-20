@@ -1,3 +1,4 @@
+import { resolveGoal } from "./auto-goal";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, todayStr } from "./dates";
 import { campaignStart, computeProgress, previousPeriod } from "./progress";
@@ -44,7 +45,8 @@ export async function buildContext(sb: SupabaseClient, clientId: string, periodS
     const pr = prev ? (ranges || []).find((x: any) => x.entity_id === k.id && x.date_from === prev.from) : null;
     const spend = cur ? Number(cur.spend) : 0, result = cur ? Number(cur.results) : 0;
     if (spend <= 0) return null;
-    const g = (goals || []).find((x: any) => x.campaign_id === k.id);
+    const g0 = resolveGoal((goals || []).find((x: any) => x.campaign_id === k.id), cur?.auto_budget, k.type, (c.alert_limits || {})[k.type]);
+    const g = { target: g0.target, budget: g0.budget };
     const p = computeProgress({
       type: k.type, periodStart: campaignStart(from, k.start_time, to), periodEnd: to, today: now, result, spend,
       goalTarget: g?.target != null ? Number(g.target) : null, goalBudget: g?.budget != null ? Number(g.budget) : null, threshold,

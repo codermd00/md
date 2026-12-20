@@ -17,10 +17,12 @@ export type ClientInput = {
   page_id: string; ig_user_id: string; run_posts: boolean;
   branches?: { page_id: string; ig_user_id: string; ig_username: string }[];
   alert_messages: string; alert_engagement: string; alert_reach: string; alert_visit: string; alert_leads: string; alert_thruplay: string;
+  contact_channel?: string; contact_handle?: string; contact_every?: string;
 };
 
-/** New period: existing campaigns keep their budget and target from their latest earlier period. New campaigns are left for manual entry. */
+/** New period: budget and target are automatic now (campaign budget in Meta, cost limit), so nothing is copied from the earlier period. */
 async function carryOverGoals(sb: ReturnType<typeof createServerSupabase>, clientId: string, newStart: string) {
+  if (sb || clientId || newStart) return;
   try {
     const { data: camps } = await sb.from("campaigns").select("id").eq("client_id", clientId);
     const ids = (camps || []).map((c: any) => c.id);
@@ -63,6 +65,11 @@ export async function saveClient(input: ClientInput): Promise<{ ok: boolean; mes
       (["messages", "engagement", "reach", "visit", "leads", "thruplay"] as const)
         .map((t) => [t, Number((input as any)["alert_" + t])] as const).filter(([, v]) => v > 0)
     ),
+    ...(input.contact_channel !== undefined ? {
+      contact_channel: input.contact_channel === "whatsapp" || input.contact_channel === "telegram" ? input.contact_channel : null,
+      contact_handle: (input.contact_handle || "").trim() || null,
+      contact_every: Number(input.contact_every) > 0 ? Math.round(Number(input.contact_every)) : null,
+    } : {}),
     name, ad_account_id: acc,
     ig_username: input.ig_username.trim().replace(/^@/, "") || null,
     period_start: input.period_start || null, period_end: input.period_end || null,

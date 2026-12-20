@@ -20,7 +20,7 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      AI_MODELS: ${AI_MODELS:-}
+      AI_MODEL: ${AI_MODEL:-}
 
   cron:
     build: ./cron

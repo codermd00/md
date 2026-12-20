@@ -1,3 +1,5 @@
+import { resolveGoal } from "@/lib/auto-goal";
+import ContactDue, { type DueClient } from "@/components/ContactDue";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { addDays, todayStr } from "@/lib/dates";
@@ -39,7 +41,7 @@ export default async function OverviewPage() {
   const nowIso = new Date().toISOString();
   // started together with the first batch: the whole page costs one round trip
   const secondP = Promise.all([
-    fetchAll<any>((a, b) => sb.from("insights_range").select("entity_id,date_from,spend,results").eq("level", "campaign").gte("date_from", periodsFrom).order("synced_at", { ascending: false }).order("id", { ascending: false }).range(a, b) as any),
+    fetchAll<any>((a, b) => sb.from("insights_range").select("entity_id,date_from,spend,results,auto_budget").eq("level", "campaign").gte("date_from", periodsFrom).order("synced_at", { ascending: false }).order("id", { ascending: false }).range(a, b) as any),
     fetchAll<any>((a, b) => sb.from("campaign_goals").select("campaign_id,period_start,target,budget").gte("period_start", periodsFrom).range(a, b) as any),
     // only live ad sets matter: ON and not past their end date
     fetchAll<any>((a, b) => sb.from("ad_sets").select("campaign_id,effective_status,end_time").eq("effective_status", "ACTIVE").or(`end_time.is.null,end_time.gt.${nowIso}`).range(a, b) as any),
@@ -47,7 +49,7 @@ export default async function OverviewPage() {
   ]);
 
   const [{ data: clients }, { data: setRows }, { data: camps }, { data: logs }, { data: seenRows }] = await Promise.all([
-    sb.from("clients").select("id,name,period_start,period_end,account_status,synced_at,priority").order("name"),
+    sb.from("clients").select("id,name,period_start,period_end,account_status,synced_at,priority,alert_limits,contact_channel,contact_handle,contact_every,last_contact_at").order("name"),
     sb.from("settings").select("key,value").eq("key", "late_threshold"),
     sb.from("campaigns").select("id,client_id,name,type,effective_status,start_time,stop_time"),
     sb.from("sync_log").select("client_id,ok,detail,created_at").gte("created_at", dayAgo).order("created_at", { ascending: false }).limit(200),
@@ -95,7 +97,7 @@ export default async function OverviewPage() {
       for (const k of cs.filter((x) => x.client_id === c.id)) {
         const r = ranges.find((x: any) => x.entity_id === k.id && x.date_from === c.period_start);
         const spend = r ? Number(r.spend) : 0;
-        const goal = goals.find((x: any) => x.campaign_id === k.id && x.period_start === c.period_start);
+        const goal = (() => { const q = resolveGoal(goals.find((x: any) => x.campaign_id === k.id && x.period_start === c.period_start), r?.auto_budget, k.type, c.alert_limits?.[k.type]); return q.target !== null || q.budget !== null ? { target: q.target, budget: q.budget } : null; })();
         const hasGoal = !!goal && (goal.target != null || goal.budget != null);
         const isActive = running(k);
         // only campaigns that are running now: stopped ones are not tracked here
@@ -157,6 +159,20 @@ export default async function OverviewPage() {
     };
   });
 
+  // clients whose contact time has come (longest wait first)
+  const due: DueClient[] = cl
+    .filter((c: any) => Number(c.contact_every) > 0)
+    .map((c: any) => {
+      const days = c.last_contact_at ? Math.floor((Date.now() - Date.parse(c.last_contact_at)) / 864e5) : null;
+      const h = String(c.contact_handle || "").trim().replace(/^@/, "");
+      const digits = h.replace(/[^\d]/g, "");
+      const link = !h ? "" : c.contact_channel === "whatsapp" ? (digits ? `https://wa.me/${digits}` : "")
+        : c.contact_channel === "telegram" ? (/^\+?\d{6,}$/.test(h) ? `https://t.me/+${digits}` : `https://t.me/${h}`) : "";
+      return { id: c.id, name: c.name, link, channel: c.contact_channel || "", days, every: Number(c.contact_every) };
+    })
+    .filter((x: any) => x.days === null || x.days >= x.every)
+    .sort((a: any, b: any) => (b.days === null ? 1e9 : b.days) - (a.days === null ? 1e9 : a.days));
+
   return (
     <>
       <div className="topbar" style={{ marginBottom: 14 }}>
@@ -164,6 +180,7 @@ export default async function OverviewPage() {
         <DataHealth status={healthStatus} rows={healthRows} />
       </div>
 
+      <ContactDue list={due} />
       {cl.length === 0 ? (
         <div className="panel empty"><b>No clients yet</b><Link href="/clients" style={{ color: "var(--blue2)" }}>Add your first client</Link></div>
       ) : (

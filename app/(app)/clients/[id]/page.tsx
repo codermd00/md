@@ -1,3 +1,4 @@
+import { resolveGoal } from "@/lib/auto-goal";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -25,7 +26,7 @@ export default async function ClientPage({ params }: { params: { id: string } })
   const ids = (camps || []).map((k: any) => k.id);
   const today = todayStr();
   const [{ data: ranges }, { data: goals }, { data: thr }] = await Promise.all([
-    ids.length ? sb.from("insights_range").select("entity_id,date_from,spend,results,synced_at").eq("level", "campaign").in("entity_id", ids).order("synced_at", { ascending: false }) : Promise.resolve({ data: [] as any[] }),
+    ids.length ? sb.from("insights_range").select("entity_id,date_from,spend,results,synced_at,auto_budget").eq("level", "campaign").in("entity_id", ids).order("synced_at", { ascending: false }) : Promise.resolve({ data: [] as any[] }),
     c.period_start && ids.length ? sb.from("campaign_goals").select("campaign_id,budget,target").eq("period_start", c.period_start).in("campaign_id", ids) : Promise.resolve({ data: [] as any[] }),
     sb.from("settings").select("value").eq("key", "late_threshold"),
   ]);
@@ -35,9 +36,9 @@ export default async function ClientPage({ params }: { params: { id: string } })
   const rows = (camps || []).map((k: any) => {
     const r = (ranges || []).find((x: any) => x.entity_id === k.id && (!c.period_start || x.date_from === c.period_start));
     const spend = r ? Number(r.spend) : 0;
-    const g = (goals || []).find((x: any) => x.campaign_id === k.id);
-    const budget = g?.budget != null ? Number(g.budget) : null;
-    const target = g?.target != null ? Number(g.target) : null;
+    const g = resolveGoal((goals || []).find((x: any) => x.campaign_id === k.id), r?.auto_budget, k.type, ((c.alert_limits || {}) as any)[k.type]);
+    const budget = g.budget;
+    const target = g.target;
     return { k, spend, budget, target, balance: budget !== null ? budget - spend : null, committed: Math.max(budget || 0, spend) };
   }).filter((x: any) => x.spend > 0 || (x.budget || 0) > 0 || x.k.effective_status === "ACTIVE").sort((a: any, b: any) => b.committed - a.committed);
 
@@ -80,7 +81,7 @@ export default async function ClientPage({ params }: { params: { id: string } })
     period_start: c.period_start || "", period_end: c.period_end || "", budget: String(c.budget || ""),
     business_type: c.business_type || "", city: c.city || "", page_id: c.page_id || "", ig_user_id: c.ig_user_id || "", run_posts: c.run_posts !== false,
     branches: (accts || []).map((a: any) => ({ page_id: a.page_id || "", ig_user_id: a.ig_user_id || "", ig_username: a.ig_username || "" })),
-    alert_messages: lim("messages"), alert_engagement: lim("engagement"), alert_reach: lim("reach"), alert_visit: lim("visit"), alert_leads: lim("leads"), alert_thruplay: lim("thruplay"),
+    alert_messages: lim("messages"), alert_engagement: lim("engagement"), alert_reach: lim("reach"), alert_visit: lim("visit"), alert_leads: lim("leads"), alert_thruplay: lim("thruplay"), contact_channel: c.contact_channel || "", contact_handle: c.contact_handle || "", contact_every: c.contact_every ? String(c.contact_every) : "",
   };
 
   const info: [string, string][] = [

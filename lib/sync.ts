@@ -1,8 +1,9 @@
 import { createAdminSupabase } from "./supabase/server";
 import { graph, graphAll, graphAllR, graphIds } from "./meta";
-import { addDays, minDate, todayStr } from "./dates";
+import { addDays, diffDays, minDate, todayStr } from "./dates";
 import { followsOf, likesOf, leadsOf, resultFor, typeFromGoal, type CampaignType } from "./results";
-import { previousPeriod } from "./progress";
+import { previousPeriod, campaignStart } from "./progress";
+import { autoBudgetOf } from "./auto-goal";
 import { syncBreakdowns } from "./sync-breakdown";
 import { syncPosts } from "./sync-posts";
 import { notifyEnabled, sendTelegram } from "./telegram";
@@ -156,6 +157,27 @@ export async function syncClient(clientId: string): Promise<{ ok: boolean; detai
     for (const r of campIns) {
       const k = campUuid.get(r.campaign_id);
       if (k) await db.from("campaigns").update({ last_spend: Number(r.spend) || 0 }).eq("id", k.id);
+    }
+
+    // Automatic budget of the CURRENT period (finished periods keep what was saved): needs the campaigns' lifetime spend
+    if (!c.period_end || today <= c.period_end) {
+      try {
+        const life = await graphAll<any>(`${act}/insights`, { level: "campaign", fields: "campaign_id,spend", date_preset: "maximum" }, 40);
+        const lifeSpend = new Map<string, number>(life.map((r: any) => [String(r.campaign_id), Number(r.spend) || 0]));
+        for (const r of campIns) {
+          const k = campUuid.get(r.campaign_id), meta = campMap.get(r.campaign_id);
+          if (!k || !meta) continue;
+          const startDay = campaignStart(from, meta.start_time, c.period_end);
+          const auto = autoBudgetOf({
+            lifetimeBudget: meta.lifetime_budget ? Number(meta.lifetime_budget) / 100 : null,
+            dailyBudget: meta.daily_budget ? Number(meta.daily_budget) / 100 : null,
+            lifetimeSpend: lifeSpend.has(String(r.campaign_id)) ? lifeSpend.get(String(r.campaign_id))! : null,
+            periodSpend: Number(r.spend) || 0,
+            days: c.period_end && startDay ? diffDays(startDay, c.period_end) + 1 : 0,
+          });
+          await db.from("insights_range").update({ auto_budget: auto }).eq("level", "campaign").eq("entity_id", k.id).eq("date_from", from).eq("date_to", to);
+        }
+      } catch (e: any) { notes.push("auto budget: " + (e?.message || "failed")); }
     }
 
     // Instagram follows: separate field, needs the same attribution setup as Ads Manager (best effort)

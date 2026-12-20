@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { saveClient, type ClientInput } from "@/app/(app)/clients/actions";
 
-export const EMPTY_CLIENT: ClientInput = { name: "", ig_username: "", ad_account_id: "", period_start: "", period_end: "", budget: "", business_type: "", city: "", page_id: "", ig_user_id: "", run_posts: false, alert_messages: "", alert_engagement: "", alert_reach: "", alert_visit: "", alert_leads: "", alert_thruplay: "" };
+export const EMPTY_CLIENT: ClientInput = { name: "", ig_username: "", ad_account_id: "", period_start: "", period_end: "", budget: "", business_type: "", city: "", page_id: "", ig_user_id: "", run_posts: false, alert_messages: "", alert_engagement: "", alert_reach: "", alert_visit: "", alert_leads: "", alert_thruplay: "", contact_channel: "", contact_handle: "", contact_every: "" };
 
 /** The add / edit client window, shared by the Clients list and the client page */
 export default function ClientForm({ initial, onClose, onDone }: { initial: ClientInput; onClose: () => void; onDone: (r: { ok: boolean; message: string }) => void }) {
@@ -52,6 +52,14 @@ export default function ClientForm({ initial, onClose, onDone }: { initial: Clie
               <label className="f">Visit<input type="number" step="any" value={form.alert_visit} onChange={(e) => set("alert_visit", e.target.value)} /></label>
               <label className="f">Leads<input type="number" step="any" value={form.alert_leads} onChange={(e) => set("alert_leads", e.target.value)} /></label>
               <label className="f">ThruPlay<input type="number" step="any" value={form.alert_thruplay} onChange={(e) => set("alert_thruplay", e.target.value)} /></label>
+              <div style={{ gridColumn: "1 / -1", fontSize: 12, fontWeight: 700, color: "var(--t2)" }}>Contact reminder</div>
+              <label className="f">Channel
+                <select value={form.contact_channel || ""} onChange={(e) => set("contact_channel", e.target.value)}>
+                  <option value="">None</option><option value="whatsapp">WhatsApp</option><option value="telegram">Telegram</option>
+                </select>
+              </label>
+              <label className="f">{form.contact_channel === "telegram" ? "Username or number" : "Phone (with country code)"}<input dir="ltr" value={form.contact_handle || ""} onChange={(e) => set("contact_handle", e.target.value)} placeholder={form.contact_channel === "telegram" ? "username" : "9647700000000"} /></label>
+              <label className="f">Every (days)<input type="number" value={form.contact_every || ""} onChange={(e) => set("contact_every", e.target.value)} /></label>
               <label className="f">Type<input value={form.business_type} onChange={(e) => set("business_type", e.target.value)} /></label>
               <label className="f">City<input value={form.city} onChange={(e) => set("city", e.target.value)} /></label>
             </div>

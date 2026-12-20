@@ -4,6 +4,7 @@ import { addDays, todayStr } from "@/lib/dates";
 import { campaignStart, computeProgress, previousPeriod } from "@/lib/progress";
 import { cprValue } from "@/lib/results";
 import { diagnose } from "@/lib/diagnose";
+import { resolveGoal } from "@/lib/auto-goal";
 
 export const dynamic = "force-dynamic";
 const MIN_SPEND = 0; // أي صرف > 0 يُحتسب
@@ -77,7 +78,9 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     .map((k: any) => {
       const cur = ranges.find((r: any) => r.entity_id === k.id && (!vStart || r.date_from === vStart));
       const pr = prev ? ranges.find((r: any) => r.entity_id === k.id && r.date_from === prev.from) : null;
-      const g = goals.find((x: any) => x.campaign_id === k.id);
+      const g0 = goals.find((x: any) => x.campaign_id === k.id);
+      const costLim = Number((client as any).alert_limits?.[k.type]) || null;
+      const g = (() => { const r = resolveGoal(g0, cur?.auto_budget, k.type, costLim); return { budget: r.budget, target: r.target }; })();
       const spend = cur ? Number(cur.spend) : 0;
       const result = cur ? Number(cur.results) : 0;
       const progress = computeProgress({

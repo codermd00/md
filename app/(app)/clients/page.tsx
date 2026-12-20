@@ -19,6 +19,7 @@ export default async function ClientsPage() {
       branches: (accts || []).filter((a: any) => a.client_id === c.id).map((a: any) => ({ page_id: a.page_id || "", ig_user_id: a.ig_user_id || "", ig_username: a.ig_username || "" })),
       alert_messages: c.alert_limits?.messages != null ? String(c.alert_limits.messages) : "", alert_engagement: c.alert_limits?.engagement != null ? String(c.alert_limits.engagement) : "",
       alert_reach: c.alert_limits?.reach != null ? String(c.alert_limits.reach) : "", alert_visit: c.alert_limits?.visit != null ? String(c.alert_limits.visit) : "", alert_leads: c.alert_limits?.leads != null ? String(c.alert_limits.leads) : "", alert_thruplay: c.alert_limits?.thruplay != null ? String(c.alert_limits.thruplay) : "", ad_account_id: c.ad_account_id,
+      contact_channel: c.contact_channel || "", contact_handle: c.contact_handle || "", contact_every: c.contact_every ? String(c.contact_every) : "",
       period_start: c.period_start, period_end: c.period_end, budget: Number(c.budget) || 0,
       business_type: c.business_type, city: c.city, account_status: c.account_status,
       spend: r ? Number(r.spend) : 0, daysLeft: daysLeft(c.period_end), synced_at: c.synced_at,
