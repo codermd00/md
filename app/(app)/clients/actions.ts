@@ -20,27 +20,6 @@ export type ClientInput = {
   contact_channel?: string; contact_handle?: string; contact_every?: string;
 };
 
-/** New period: budget and target are automatic now (campaign budget in Meta, cost limit), so nothing is copied from the earlier period. */
-async function carryOverGoals(sb: ReturnType<typeof createServerSupabase>, clientId: string, newStart: string) {
-  if (sb || clientId || newStart) return;
-  try {
-    const { data: camps } = await sb.from("campaigns").select("id").eq("client_id", clientId);
-    const ids = (camps || []).map((c: any) => c.id);
-    if (!ids.length) return;
-    const { data: goals } = await sb.from("campaign_goals").select("campaign_id,period_start,budget,target").in("campaign_id", ids).limit(5000);
-    const has = new Set<string>(), last = new Map<string, any>();
-    for (const g of (goals || []) as any[]) {
-      if (g.period_start === newStart) { has.add(g.campaign_id); continue; }
-      if (g.period_start > newStart || (g.budget === null && g.target === null)) continue;
-      const cur = last.get(g.campaign_id);
-      if (!cur || g.period_start > cur.period_start) last.set(g.campaign_id, g);
-    }
-    const rows = [...last.values()].filter((g) => !has.has(g.campaign_id))
-      .map((g) => ({ campaign_id: g.campaign_id, period_start: newStart, budget: g.budget, target: g.target, source: "manual" }));
-    if (rows.length) await sb.from("campaign_goals").insert(rows);
-  } catch { /* optional */ }
-}
-
 export async function saveClient(input: ClientInput): Promise<{ ok: boolean; message: string }> {
   const sb = await requireUser();
   const name = input.name.trim();
@@ -94,7 +73,6 @@ export async function saveClient(input: ClientInput): Promise<{ ok: boolean; mes
     await sb.from("client_accounts").delete().eq("client_id", id!);
     if (extra.length) await sb.from("client_accounts").insert(extra.map((b) => ({ client_id: id, page_id: b.page_id || null, ig_user_id: b.ig_user_id || null, ig_username: b.ig_username || null })));
   }
-  if (row.period_start && row.period_start !== oldStart) await carryOverGoals(sb, id!, row.period_start);
   const r = await syncClient(id!);
   revalidatePath("/clients");
   return { ok: true, message: r.ok ? `Saved and synced (${r.detail})` : `Saved, but sync failed: ${r.detail}` };
