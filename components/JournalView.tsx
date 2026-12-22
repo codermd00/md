@@ -58,7 +58,7 @@ export default function JournalView({ clientId, clientName, month, today, gridSt
       <div className="jr-wd">{WD.map((w) => <span key={w}>{w}</span>)}</div>
       <div className="jr-grid">
         {days.map((d) => {
-          const n = Object.keys(notes[d] || {}).length;
+          const n = Object.keys(notes[d] || {}).filter((x) => x !== "").length; // the monthly general note is not counted
           return (
             <button key={d} className={`jr-day ${d.slice(0, 7) !== month ? "out" : ""} ${d === today ? "today" : ""}`} onClick={() => setOpen(d)}>
               <span>{+d.slice(8, 10)}</span>
@@ -75,6 +75,9 @@ export default function JournalView({ clientId, clientName, month, today, gridSt
               <h2 style={{ margin: 0 }}>{WD[(dt.getUTCDay() + 6) % 7]}, {dt.getUTCDate()} {MONTHS[dt.getUTCMonth()]} {dt.getUTCFullYear()}{sel === today ? " · Today" : ""}</h2>
               <button className="btn" onClick={() => setOpen(null)}>✕</button>
             </div>
+
+            <textarea key={month + "g"} rows={3} placeholder="General notes (same for every day of this month)" style={{ marginBottom: 16, borderRadius: 14, padding: 14 }}
+              defaultValue={notes[month + "-01"]?.[""] || ""} onBlur={(e) => save(month + "-01", "", e.target.value)} />
 
             {listFor(sel).length === 0 && <div className="sub">No campaigns for this day</div>}
             <div style={{ display: "grid", gap: 16 }}>
