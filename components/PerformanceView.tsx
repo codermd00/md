@@ -1,5 +1,4 @@
 "use client";
-import WatchButton from "./WatchButton";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { writeCid } from "@/lib/cid-client";
@@ -323,7 +322,7 @@ export default function PerformanceView(props: {
                         <span>Balance <b>{p.balance !== null ? money(p.balance) : "—"}</b></span>
                         <span style={{ marginLeft: "auto" }}>
                           <a style={{ color: "var(--blue2)", fontWeight: 600 }} onClick={(e) => { e.stopPropagation(); openEdit(c); }}>Edit</a>
-                          <span style={{ marginLeft: 12 }}><WatchButton level="campaign" dbId={c.id} /></span>
+                          <a style={{ marginLeft: 12, color: "var(--blue2)", fontWeight: 600 }} onClick={(e) => { e.stopPropagation(); router.push(`/tasks?client=${client?.id}&day=${today}`); }}>Journal</a>
                         </span>
                       </div>
                       {!p.target && !stopped && <div className="src">No target set</div>}

@@ -14,13 +14,14 @@ const money = (n: number) => "$" + n.toLocaleString("en-US", { maximumFractionDi
 const num = (n: number) => Math.round(n).toLocaleString("en-US");
 const shiftMonth = (m: string, d: number) => { const t = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + d, 1)); return t.toISOString().slice(0, 7); };
 
-export default function JournalView({ clientId, clientName, month, today, gridStart, gridEnd, campaigns, daily, notes: initialNotes }: {
+export default function JournalView({ clientId, clientName, month, today, gridStart, gridEnd, campaigns, daily, notes: initialNotes, initialOpen }: {
+  initialOpen?: string;
   clientId: string; clientName: string; month: string; today: string; gridStart: string; gridEnd: string;
   campaigns: JCampaign[]; daily: Record<string, Record<string, [number, number]>>; notes: Record<string, Record<string, string>>;
 }) {
   const router = useRouter();
   const [notes, setNotes] = useState(initialNotes);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialOpen || null);
 
   const days = useMemo(() => {
     const out: string[] = [];

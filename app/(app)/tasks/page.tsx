@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 const dow = (d: string) => (new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7; // Monday = 0
 
-export default async function TasksPage({ searchParams }: { searchParams: { client?: string; tab?: string; month?: string } }) {
+export default async function TasksPage({ searchParams }: { searchParams: { client?: string; tab?: string; month?: string; day?: string } }) {
   const sb = createServerSupabase();
   const tabs = (
     <div className="btabs" style={{ marginTop: 0, marginBottom: 12 }}>
@@ -47,7 +47,8 @@ export default async function TasksPage({ searchParams }: { searchParams: { clie
   const client = list.find((c) => c.id === searchParams.client) || list[0];
   if (!client) return <>{tabs}<div className="panel empty"><b>No clients yet</b></div></>;
 
-  const month = /^\d{4}-\d{2}$/.test(searchParams.month || "") ? String(searchParams.month) : today.slice(0, 7);
+  const openDay = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.day || "") ? String(searchParams.day) : "";
+  const month = /^\d{4}-\d{2}$/.test(searchParams.month || "") ? String(searchParams.month) : (openDay || today).slice(0, 7);
   const first = month + "-01";
   const last = addDays(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 1)).toISOString().slice(0, 10), -1);
   const gridStart = addDays(first, -dow(first));
@@ -85,7 +86,7 @@ export default async function TasksPage({ searchParams }: { searchParams: { clie
       {tabs}
       <JournalView
         key={client.id + month}
-        clientId={client.id} clientName={client.name} month={month} today={today}
+        clientId={client.id} clientName={client.name} month={month} today={today} initialOpen={openDay}
         gridStart={gridStart} gridEnd={gridEnd}
         campaigns={campaigns} daily={dmap} notes={nmap}
       />
