@@ -1,4 +1,5 @@
 import { resolveGoal } from "@/lib/auto-goal";
+import NewsStrip, { type NewsItem } from "@/components/NewsStrip";
 import ContactDue, { type DueClient } from "@/components/ContactDue";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -173,6 +174,23 @@ export default async function OverviewPage() {
     .filter((x: any) => x.days === null || x.days >= x.every)
     .sort((a: any, b: any) => (b.days === null ? 1e9 : b.days) - (a.days === null ? 1e9 : a.days));
 
+  // important numbers in one line
+  const [rdy, fld, tsk] = await Promise.all([
+    sb.from("posts").select("id", { count: "exact", head: true }).eq("status", "ready").eq("hidden", false),
+    sb.from("posts").select("id", { count: "exact", head: true }).eq("status", "failed").eq("hidden", false),
+    sb.from("tasks").select("id", { count: "exact", head: true }).eq("status", "pending").lte("due_date", today),
+  ]);
+  const news: NewsItem[] = [];
+  const add = (n: number | null | undefined, one: string, many: string, tone: NewsItem["tone"], href?: string) => { if (n && n > 0) news.push({ text: `${n} ${n === 1 ? one : many}`, tone, href }); };
+  add(cards.filter((c) => c.account).length, "account issue", "account issues", "bad");
+  add(fld.count, "failed post", "failed posts", "bad", "/content");
+  add(cards.filter((c) => c.late).length, "client late", "clients late", "warn");
+  add(due.length, "client to contact", "clients to contact", "warn");
+  add(tsk.count, "task due", "tasks due", "warn", "/tasks?tab=tasks");
+  add(rdy.count, "post ready, not promoted", "posts ready, not promoted", "mute", "/content");
+  add(cards.filter((c) => c.noTarget).length, "client without target", "clients without target", "mute");
+  if (!news.length) news.push({ text: "All clear", tone: "ok" });
+
   return (
     <>
       <div className="topbar" style={{ marginBottom: 14 }}>
@@ -180,6 +198,7 @@ export default async function OverviewPage() {
         <DataHealth status={healthStatus} rows={healthRows} />
       </div>
 
+      <NewsStrip items={news} />
       <ContactDue list={due} />
       {cl.length === 0 ? (
         <div className="panel empty"><b>No clients yet</b><Link href="/clients" style={{ color: "var(--blue2)" }}>Add your first client</Link></div>
