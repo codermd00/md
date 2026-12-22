@@ -4,9 +4,7 @@ import { useRouter } from "next/navigation";
 import { saveJournalNote } from "@/app/(app)/tasks/journal-actions";
 
 export type JCampaign = {
-  id: string; name: string; type: string; label: string; running: boolean; forecast: string;
-  post: { caption: string; link: string } | null;
-  period: { spend: number; results: number; cpr: number | null };
+  id: string; name: string; type: string; label: string; running: boolean;
 };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -72,38 +70,27 @@ export default function JournalView({ clientId, clientName, month, today, gridSt
 
       {sel && dt && (
         <div className="overlay" onClick={() => setOpen(null)}>
-          <div className="modal" style={{ width: 640 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal" style={{ width: 680, padding: 28 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
               <h2 style={{ margin: 0 }}>{WD[(dt.getUTCDay() + 6) % 7]}, {dt.getUTCDate()} {MONTHS[dt.getUTCMonth()]} {dt.getUTCFullYear()}{sel === today ? " · Today" : ""}</h2>
               <button className="btn" onClick={() => setOpen(null)}>✕</button>
             </div>
 
-            <label className="f" style={{ marginBottom: 14 }}>General
-              <textarea key={sel + "g"} rows={2} defaultValue={notes[sel]?.[""] || ""} onBlur={(e) => save(sel, "", e.target.value)} />
-            </label>
-
             {listFor(sel).length === 0 && <div className="sub">No campaigns for this day</div>}
-            <div style={{ display: "grid", gap: 12 }}>
+            <div style={{ display: "grid", gap: 16 }}>
               {listFor(sel).map((k) => {
                 const v = daily[k.id]?.[sel];
                 const spend = v ? v[0] : 0, res = v ? v[1] : 0;
                 const cpr = res > 0 ? (k.type === "reach" ? (spend / res) * 1000 : spend / res) : null;
                 return (
-                  <div className="rc" key={k.id}>
-                    <div className="rch"><b style={{ flex: 1, minWidth: 0 }}>{k.name}</b><span className="chip sm mute">{k.label}</span></div>
-                    <div className="rcs">
-                      <div><span>{sel === today ? "Spent today" : "Spent"}</span><b>{money(spend)}</b></div>
+                  <div className="jr-card" key={k.id}>
+                    <div className="jr-ch"><b>{k.name}</b><span className="chip sm mute">{k.label}</span></div>
+                    <div className="jr-stats">
+                      <div><span>Spent</span><b>{money(spend)}</b></div>
                       <div><span>Results</span><b>{num(res)}</b></div>
                       <div><span>Price</span><b>{cpr === null ? "—" : money(cpr)}</b></div>
-                      <div><span>This month</span><b>{money(k.period.spend)} · {num(k.period.results)}</b></div>
                     </div>
-                    {k.post && (
-                      <div className="sub" style={{ margin: 0 }}>
-                        {k.post.link ? <a href={k.post.link} target="_blank" rel="noreferrer" style={{ color: "var(--blue2)" }}>Post</a> : "Post"}: {k.post.caption || "—"}
-                      </div>
-                    )}
-                    {sel === today && k.forecast && <div className="sub" style={{ margin: 0 }}>{k.forecast}</div>}
-                    <textarea key={sel + k.id} rows={2} placeholder="Notes" defaultValue={notes[sel]?.[k.id] || ""} onBlur={(e) => save(sel, k.id, e.target.value)} />
+                    <textarea key={sel + k.id} rows={4} placeholder="Notes" defaultValue={notes[sel]?.[k.id] || ""} onBlur={(e) => save(sel, k.id, e.target.value)} />
                   </div>
                 );
               })}

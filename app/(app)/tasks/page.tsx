@@ -4,13 +4,11 @@ import TasksView from "@/components/TasksView";
 import JournalView, { type JCampaign } from "@/components/JournalView";
 import { addDays, todayStr } from "@/lib/dates";
 import { fetchAll } from "@/lib/fetchall";
-import { cprValue, TYPE_LABEL, type CampaignType } from "@/lib/results";
-import { resolveGoal } from "@/lib/auto-goal";
+import { TYPE_LABEL, type CampaignType } from "@/lib/results";
 
 export const dynamic = "force-dynamic";
 
 const dow = (d: string) => (new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7; // Monday = 0
-const nf = (n: number) => Math.round(n).toLocaleString("en-US");
 
 export default async function TasksPage({ searchParams }: { searchParams: { client?: string; tab?: string; month?: string } }) {
   const sb = createServerSupabase();
@@ -59,12 +57,10 @@ export default async function TasksPage({ searchParams }: { searchParams: { clie
   const { data: camps } = await sb.from("campaigns").select("id,meta_id,name,type,effective_status,status,start_time,stop_time").eq("client_id", client.id);
   const ids = (camps || []).map((k: any) => k.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
-  const [daily, notesRows, rangeRows, goalRows, postRows] = await Promise.all([
+  const [daily, notesRows, rangeRows] = await Promise.all([
     fetchAll<any>((a, b) => sb.from("insights_daily").select("entity_id,day,spend,results").eq("client_id", client.id).eq("level", "campaign").gte("day", dailyFrom).lte("day", gridEnd).range(a, b) as any),
     sb.from("journal_notes").select("campaign_id,day,body").eq("client_id", client.id).gte("day", gridStart).lte("day", gridEnd).then((r: any) => r.data || []),
-    client.period_start ? sb.from("insights_range").select("entity_id,spend,results,auto_budget,synced_at").eq("level", "campaign").eq("date_from", client.period_start).in("entity_id", ids.length ? ids : none).order("synced_at", { ascending: false }).then((r: any) => r.data || []) : [],
-    client.period_start ? sb.from("campaign_goals").select("campaign_id,budget,target").eq("period_start", client.period_start).in("campaign_id", ids.length ? ids : none).then((r: any) => r.data || []) : [],
-    sb.from("posts").select("meta_campaign_id,caption,permalink,created_at").eq("client_id", client.id).not("meta_campaign_id", "is", null).order("created_at", { ascending: false }).limit(200).then((r: any) => r.data || []),
+    client.period_start ? sb.from("insights_range").select("entity_id,spend,results,synced_at").eq("level", "campaign").eq("date_from", client.period_start).in("entity_id", ids.length ? ids : none).order("synced_at", { ascending: false }).then((r: any) => r.data || []) : [],
   ]);
 
   const dmap: Record<string, Record<string, [number, number]>> = {};
@@ -77,29 +73,11 @@ export default async function TasksPage({ searchParams }: { searchParams: { clie
   const campaigns: JCampaign[] = (camps || []).map((k: any) => {
     const type = k.type as CampaignType;
     const r = rangeRows.find((x: any) => x.entity_id === k.id);
-    const spend = r ? Number(r.spend) : 0, results = r ? Number(r.results) : 0;
+    const spend = r ? Number(r.spend) : 0;
     const fresh = k.start_time && nowMs - new Date(k.start_time).getTime() < 3 * 864e5;
     const running = inPeriod && String(k.effective_status || k.status || "") === "ACTIVE" && !(k.stop_time && new Date(k.stop_time).getTime() <= nowMs) && (spend > 0.5 || !!fresh);
 
-    // pace of the last 3 full days → what to expect in 2 days
-    let forecast = "";
-    if (running && type !== "other") {
-      let s = 0, q = 0;
-      for (let i = 1; i <= 3; i++) { const v = dmap[k.id]?.[addDays(today, -i)]; if (v) { s += v[0]; q += v[1]; } }
-      const avgS = s / 3, avgQ = q / 3;
-      if (avgS > 0) {
-        const g = resolveGoal(goalRows.find((x: any) => x.campaign_id === k.id), r?.auto_budget, type, client.alert_limits?.[type]);
-        const left = g.budget !== null ? g.budget - spend : null;
-        forecast = `In 2 days at this pace: +${nf(avgQ * 2)} ${TYPE_LABEL[type].toLowerCase()}, +$${nf(avgS * 2)} spend`
-          + (left !== null ? (left > 0 ? ` · budget lasts ${(left / avgS).toFixed(1)} days` : " · budget used") : "");
-      }
-    }
-    const post = postRows.find((p: any) => p.meta_campaign_id === k.meta_id);
-    return {
-      id: k.id, name: k.name, type, label: TYPE_LABEL[type], running, forecast,
-      post: post ? { caption: String(post.caption || "").slice(0, 90), link: post.permalink || "" } : null,
-      period: { spend, results, cpr: cprValue(type, spend, results) },
-    };
+    return { id: k.id, name: k.name, type, label: TYPE_LABEL[type], running };
   });
 
   return (
