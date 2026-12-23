@@ -182,6 +182,10 @@ export default async function OverviewPage() {
   ]);
   const news: NewsItem[] = [];
   const add = (n: number | null | undefined, one: string, many: string, tone: NewsItem["tone"], href?: string) => { if (n && n > 0) news.push({ text: `${n} ${n === 1 ? one : many}`, tone, href }); };
+  const ended = cl.filter((c: any) => c.period_end && c.period_end < today).length;
+  const endsToday = cl.filter((c: any) => c.period_end && c.period_end === today).length;
+  add(ended, "client period ended", "clients period ended", "bad", "/clients");
+  add(endsToday, "client period ends today", "clients period ends today", "warn", "/clients");
   add(cards.filter((c) => c.account).length, "account issue", "account issues", "bad");
   add(fld.count, "failed post", "failed posts", "bad", "/content");
   add(cards.filter((c) => c.late).length, "client late", "clients late", "warn");

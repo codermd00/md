@@ -222,6 +222,7 @@ function PostModal({ post, onClose, onDone }: { post: PostCard; onClose: () => v
                 </select>
               </label>
             </div>
+            {camp && camp.left !== undefined && camp.left !== null && <div className="sub" style={{ marginTop: 6 }}>Budget left <b style={{ color: camp.left > 0 ? "var(--text)" : "var(--red)" }}>${camp.left.toLocaleString("en-US", { maximumFractionDigits: 2 })}</b></div>}
             {loading && <div className="sub" style={{ marginTop: 6 }}>Loading campaigns…</div>}
             {targets && !locked && <a style={{ color: "var(--blue2)", fontSize: 12, fontWeight: 600, cursor: "pointer" }} onClick={loadTargets}>↻ Reload campaigns</a>}
             {tmsg && <div className="sub" style={{ marginTop: 6 }} dir="auto">{tmsg}</div>}

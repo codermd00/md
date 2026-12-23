@@ -5,6 +5,7 @@ import { graph, graphAll, graphPost } from "@/lib/meta";
 import { notifyEnabled, sendTelegram } from "@/lib/telegram";
 import { syncPosts, storeThumb, BASE_FIELDS } from "@/lib/sync-posts";
 import { loadBranches } from "@/lib/branches";
+import { resolveGoal } from "@/lib/auto-goal";
 
 async function requireUser() {
   const sb = createServerSupabase();
@@ -29,7 +30,7 @@ export async function refreshPosts(clientId?: string, count?: number): Promise<{
 }
 
 export type TargetAdSet = { id: string; name: string; status: string; goal: string };
-export type TargetCampaign = { id: string; name: string; status: string; adsets: TargetAdSet[] };
+export type TargetCampaign = { id: string; name: string; status: string; adsets: TargetAdSet[]; left?: number | null };
 
 const GOALS = new Set(["REACH", "POST_ENGAGEMENT", "IMPRESSIONS", "VISIT_INSTAGRAM_PROFILE", "CONVERSATIONS"]);
 const MSG_DEST = /MESSENGER|INSTAGRAM_DIRECT|WHATSAPP|MESSAGING/;
@@ -37,7 +38,7 @@ const MSG_DEST = /MESSENGER|INSTAGRAM_DIRECT|WHATSAPP|MESSAGING/;
 /** حملات (وصول/تفاعل/زيارة بروفايل) ومجموعاتها من Meta مباشرة — تُجلب عند فتح نافذة المنشور */
 export async function listTargets(clientId: string): Promise<{ ok: boolean; message: string; campaigns: TargetCampaign[] }> {
   const sb = await requireUser();
-  const { data: c } = await sb.from("clients").select("ad_account_id,period_start").eq("id", clientId).single();
+  const { data: c } = await sb.from("clients").select("ad_account_id,period_start,alert_limits").eq("id", clientId).single();
   if (!c) return { ok: false, message: "Client not found", campaigns: [] };
   try {
     const filter = JSON.stringify([{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "WITH_ISSUES", "IN_PROCESS"] }]);
@@ -60,6 +61,26 @@ export async function listTargets(clientId: string): Promise<{ ok: boolean; mess
       byCamp.set(s.campaign.id, k);
     }
     const list = [...byCamp.values()].sort((a, b) => (a.status === "ACTIVE" ? 0 : 1) - (b.status === "ACTIVE" ? 0 : 1) || a.name.localeCompare(b.name));
+    // budget left this period per campaign (budget − spent), from the last sync
+    try {
+      if (c.period_start && list.length) {
+        const { data: dbC } = await sb.from("campaigns").select("id,meta_id,type").eq("client_id", clientId).in("meta_id", list.map((k) => k.id));
+        const cids = (dbC || []).map((k: any) => k.id);
+        if (cids.length) {
+          const [{ data: rg }, { data: gl }] = await Promise.all([
+            sb.from("insights_range").select("entity_id,spend,auto_budget,synced_at").eq("level", "campaign").eq("date_from", c.period_start).in("entity_id", cids).order("synced_at", { ascending: false }),
+            sb.from("campaign_goals").select("campaign_id,budget,target").eq("period_start", c.period_start).in("campaign_id", cids),
+          ]);
+          for (const k of list) {
+            const d = (dbC || []).find((x: any) => x.meta_id === k.id);
+            if (!d) continue;
+            const r = (rg || []).find((x: any) => x.entity_id === d.id);
+            const g = resolveGoal((gl || []).find((x: any) => x.campaign_id === d.id), r?.auto_budget, d.type, (c.alert_limits as any)?.[d.type]);
+            k.left = g.budget !== null ? Math.round((g.budget - (r ? Number(r.spend) : 0)) * 100) / 100 : null;
+          }
+        }
+      }
+    } catch { /* optional hint */ }
     return { ok: true, message: list.length ? "" : "No reach, engagement, profile visit or messages campaigns in this account", campaigns: list };
   } catch (e: any) {
     return { ok: false, message: e?.message || "Meta fetch failed", campaigns: [] };
